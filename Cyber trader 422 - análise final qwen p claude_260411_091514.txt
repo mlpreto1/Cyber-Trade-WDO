@@ -1,0 +1,675 @@
+CYBER TRADE v4.2.2 — VERSÃO QWEN (CONSOLIDAÇÃO FINAL)
+Documento de Revisão Técnica | WDO Mini Dólar B3 | Scalping 5min
+OpenClaw + Claude API + ProfitDLL | Arquitetura 6 Agentes + Tape Reading Avançado
+Preparado para análise final do Gerente de Projeto (Claude)
+
+AVISO DE RISCO
+Este documento é estritamente educacional e técnico. Operar contratos futuros na B3 envolve risco de perda superior ao capital investido. Nenhuma arquitetura garante lucro consistente. Paper trading obrigatório mínimo de 6 semanas antes de qualquer alocação real.
+
+INDICE
+1. Visão Geral e Changelog v4.2.2
+2. Arquitetura do Sistema
+3. SKILL.md — FLOW v4.2.2 (Tape Reading + CVD + Iceberg)
+4. SKILL.md — CONTEXT v4.2.2 (Macro + DI1F + Ptax + DXY Relativo)
+5. SKILL.md — CYBER v4.2.2 (Score Composto + Filtros Premium)
+6. SKILL.md — EXEC v4.2.2 (Trailing ATR + Violinada + Break-even Dinâmico)
+7. Módulo tape_reader.py v4.2.2 (Lógicas Implementadas)
+8. Gestão de Risco e KPIs v4.2.2
+9. Plano de Validação e Checklist Final
+10. Glossário Técnico Atualizado
+
+1. VISÃO GERAL E CHANGELOG v4.2.2
+Objetivo
+Consolidar a base técnica v4.1 com as recomendações estratégicas da auditoria Manus v4.2, aplicando refinamentos de arquitetura Qwen para entrega final ao projeto. Foco em "malícia institucional", filtragem de ruído e otimização de execução.
+
+Principais Atualizações v4.2.2
+- FLOW: Adição de detecção de Iceberg por renovação, CVD (Cumulative Volume Delta) 1min e Exaustão por TPS
+- CONTEXT: Integração DI1F (curva de juros), tratamento especial para janelas Ptax e análise de fraqueza relativa DXY/WDO
+- EXEC: Substituição de alvos fixos por Trailing Stop dinâmico (1.5x ATR 1min), filtro de "Violinada" e Break-even automático em +3.5 pts
+- CYBER: Recalibração de pesos, foco em setups score >85, penalização de divergências macro
+- Latência: Protocolo híbrido no EXEC para cancelar gatilho se latência IA >5s e preço já deslocou >1.5 pts
+- KPIs: Meta de acerto 65-70%, Profit Factor ≥1.8, slippage médio ≤1.5 pts
+
+Filosofia Operacional
+Tape é a verdade, gráfico é o resumo
+IA analisa contexto, código determinístico executa
+Dúvida é posição zerada
+Preservação de capital > busca por oportunidade
+Estado sempre persistido (Redis + SQLite)
+
+2. ARQUITETURA DO SISTEMA v4.2.2
+Fluxo Operacional
+[Profit Pro + ProfitDLL] → Candles/Book/Tape/Indicadores
+         ↓
+   [bridge_profit_openclaw.py]
+         ↓
+   [OpenClaw localhost:3000]
+         ↓
+   ┌─────┴─────┬─────┬─────┐
+   ↓           ↓     ↓     ↓
+[GRAPH]    [FLOW] [CONTEXT] [TAPE LOCAL]
+Sonnet     Sonnet  Haiku   tape_reader.py
+   │           │      │         │
+   └─────┬─────┴──────┘         │
+         ↓                       │
+      [CYBER] ←──────────────────┘
+      Sonnet + Score v4.2.2
+         ↓
+   CANCELAR/AGUARDAR/ARMAR
+         ↓
+      [EXEC] → Monitoramento 1min + Gatilho Tape
+         ↓
+[Ordem B3 + Redis + Sheets + Telegram]
+         ↓
+    [GUARD] → Watchdog + Health Checks
+
+Componentes Críticos
+- GRAPH: Técnico multi-timeframe (5m+15m), EMA, RSI, MACD, VWAP, POC
+- FLOW: Fluxo + tape reading profissional + CVD + Iceberg + TPS
+- CONTEXT: Macro (DXY, WIN, DI1F), sessão, regime, janelas Ptax
+- CYBER: Orquestrador com score composto, 7 filtros, cálculo de posição
+- EXEC: Execução Python puro, trailing stop, violenada filter, break-even dinâmico
+- GUARD: Processo separado, reconexão automática, relatório diário
+- tape_reader.py: Módulo local pré-processado (Speed, Burst, Sweep, Held, Probing, Iceberg, TPS, CVD)
+
+Latência e Timing
+- Ciclo pré-filtro local: <1s (zero custo API)
+- Chamadas paralelas (asyncio.gather): ~2-3s
+- CYBER decisão: ~2s
+- Total esperado: 5-8s
+- Fallback EXEC: Se latência >5s E preço moveu >1.5 pts → CANCELAR gatilho
+
+3. SKILL.md — FLOW v4.2.2 (ATUALIZADO)
+Identidade
+Agente FLOW do Cyber Trade v4.2.2. Analisa fluxo de ordens, tape reading profissional, CVD e padrões institucionais. Detecta intenção real do mercado.
+
+Input Recebido (JSON)
+{
+  "symbol": "WDOFUT",
+  "timestamp": "ISO8601",
+  "book_atual": { "bids": [...], "asks": [...] },
+  "book_historico_3s": [...],
+  "tape_candle_completo": [...],
+  "tape_metricas": {
+    "tps_atual": 6.2, "tps_media_60s": 3.1, "aceleracao": 2.0,
+    "burst_detectado": true, "burst_direcao": "COMPRA",
+    "sweep_detectado": false, "held_bid_detectado": false,
+    "iceberg_detectado": false, "exaustao_tps": false,
+    "round_lots_detectados": 2
+  },
+  "cvd_1min": -120, "cvd_5min": 340,
+  "delta_candle_atual": 285, "delta_acumulado_dia": 1240,
+  "candle_atual": { "open":5850, "high":5868, "low":5845, "close":5862 }
+}
+
+Protocolo de Análise v4.2.2
+PASSO 1 — Spoofing vs Iceberg
+- Spoof: Ordem >200c some em <2s sem execução → penalidade -30
+- Iceberg (Renovação): Volume absorvido no nível >3x lote visível no book → bônus +40, alerta "ICEBERG detectado: defesa institucional oculta"
+
+PASSO 2 — CVD (Cumulative Volume Delta)
+- CVD 1min subindo + Preço subindo → confirmação forte (+10)
+- CVD 1min caindo + Preço subindo → divergência baixista prioritária (-20, sinal de reversão)
+- CVD 5min confirma tendência do dia → bônus +5 se alinhado
+
+PASSO 3 — Speed, Burst, Sweep, Held (mantidos v4.1)
+- Rajada 3x TPS → +20
+- Burst alinhado → +15
+- Sweep ≥3 níveis → +20 (≥5 → +30)
+- Held Bid/Offer >300c → +25
+
+PASSO 4 — Exaustão por TPS
+- TPS atinge 4x média e cai subitamente SEM rompimento de nível → sinalizar exaustão (-20, alerta "Exaustão de momentum: TPS colapsando sem deslocamento")
+
+PASSO 5 — Rompimento
+- Forte (burst + volume) → +15
+- Fraco (tape lento) → -25
+- Armadilha (rompimento + held no nível) → -30
+
+Cálculo Score FLOW
+Base: 50
+Bônus: Iceberg (+40), Held (+25), Sweep (+20/30), Burst (+15), Speed (+12/20), CVD alinhado (+10/5), Rompimento forte (+15)
+Penalidades: Spoof (-30), Divergência CVD/Preço (-20), Exaustão TPS (-20), Rompimento fraco (-25), Armadilha (-30), Tape desacelerando (-10)
+forca_fluxo = max(0, min(100, base + soma_bonus - soma_penalidades))
+
+Output Obrigatório (JSON)
+{
+  "agente": "FLOW",
+  "direcao_fluxo": "COMPRA|VENDA|NEUTRO",
+  "forca_fluxo": 82,
+  "cvd_1min": -120,
+  "cvd_5min": 340,
+  "divergencia_cvd_preco": true,
+  "iceberg_detectado": true,
+  "exaustao_tps": false,
+  "alertas": ["ICEBERG detectado @ 5860", "Divergência CVD/Preço: sinal de reversão"],
+  "resumo": "Fluxo comprador com iceberg institucional. CVD 1min negativo indicando divergência. Exaustão TPS não confirmada."
+}
+
+Regras Absolutas
+- Divergência CVD/Preço sobrepõe análise gráfica
+- Iceberg só confirmado se volume absorvido >3x book visível
+- Exaustão TPS requer queda súbita SEM rompimento
+- Nunca ignorar divergências macro ou de fluxo
+
+4. SKILL.md — CONTEXT v4.2.2 (ATUALIZADO)
+Identidade
+Agente CONTEXT v4.2.2. Fornece contexto externo: DXY, WIN, DI1F (juros), agenda, janelas Ptax, regime de mercado.
+
+Input Recebido (JSON)
+{
+  "timestamp": "ISO8601",
+  "dxy": { "variacao_30min": 0.18, "tendencia_diaria": "ALTA" },
+  "win_futuro": { "direcao": "BAIXA", "variacao_hoje_pct": -0.27 },
+  "di1f_futuro": { "variacao_1h_pct": 0.45, "inclinação_curva": "SUBINDO" },
+  "wdo_contexto": { "preco_atual": 5862, "atr_diario": 180 },
+  "sessao": { "horario_atual": "10:35", "minutos_para_ptax": 25 },
+  "agenda_macro": { "eventos_hoje": [...], "proximas_2h": [...] }
+}
+
+Protocolo de Análise v4.2.2
+PASSO 1 — Status Macro e Eventos
+- Evento ALTO pendente <30min → BLOQUEADO
+- Evento ALTO publicado <15min → ALERTA_REAÇÃO (penalidade -25)
+- Evento MÉDIO pendente <15min → ALERTA_MODERADO (penalidade -15)
+
+PASSO 2 — DI1F (Juros Brasileiros)
+- DI1F sobe forte (>0.3% em 1h) + WDO cai → distorção de juros, tendência de correção alta → TRAVAR vendas, penalidade -20 para sinais de venda
+- DI1F cai forte + WDO sobe → distorção de juros, tendência de correção baixa → TRAVAR compras, penalidade -20 para sinais de compra
+- Alinhado com taxa → bônus +10
+
+PASSO 3 — Janelas Ptax (10h, 11h, 12h, 13h)
+- Dentro da janela ou <5min antes/depois → qualidade_sessao = "CAUTELA_PTAX"
+- Ação recomendada: aumentar slippage aceitável para 4.5 pts OU pausar 2min
+- Penalidade: -15 se operar dentro da janela sem confirmação extra
+
+PASSO 4 — DXY Fraqueza Relativa
+- DXY rompe máxima recente + WDO não acompanha em 30s → WDO "pesado" (vendedores fortes)
+- Ação: penalidade -15 para compras, bônus +10 para vendas
+- Relatório: "Fraqueza relativa WDO vs DXY detectada"
+
+PASSO 5 — Regime e Sessão
+- TRENDING_FORTE (ATR >1.5x média) → favorece rompimentos
+- RANGE (ATR 0.6-1.0x) → favorece reversões/absorções
+- MORTO (ATR <0.6x) → BLOQUEADO
+- Sessões PROIBIDO: Abertura, Almoço, Pré-fechamento, Janelas Ptax ativas
+
+Output Obrigatório (JSON)
+{
+  "agente": "CONTEXT",
+  "status_macro": "NORMAL|ALERTA_REAÇÃO|BLOQUEADO",
+  "penalidade_score": 15,
+  "di1f_alinhamento": "SUBINDO_WDO_CAINDO",
+  "penalidade_di1f": -20,
+  "ptax_window": true,
+  "penalidade_ptax": -15,
+  "dxy_frac_relativa": true,
+  "penalidade_dxy": -15,
+  "regime_mercado": "TRENDING_NORMAL",
+  "qualidade_sessao": "CAUTELA_PTAX",
+  "alertas": ["Janela Ptax ativa", "DI1F subindo forte com WDO caindo", "DXY rompe máxima sem acompanhamento WDO"],
+  "resumo": "Contexto de cautela. Ptax ativa. DI1F pressionando WDO para baixo. DXY forte mas WDO pesado."
+}
+
+Regras Absolutas
+- Nunca operar contra distorção DI1F/WDO sem filtro extra
+- Janelas Ptax exigem slippage ≥4.5 ou pausa
+- DXY relativo sobrepõe correlação linear
+- Eventos macro iminentes bloqueCYBER TRADE v4.2.2 — VERSÃO QWEN (CONSOLIDAÇÃO FINAL)
+Documento de Revisão Técnica | WDO Mini Dólar B3 | Scalping 5min
+OpenClaw + Claude API + ProfitDLL | Arquitetura 6 Agentes + Tape Reading Avançado
+Preparado para análise final do Gerente de Projeto (Claude)
+
+AVISO DE RISCO
+Este documento é estritamente educacional e técnico. Operar contratos futuros na B3 envolve risco de perda superior ao capital investido. Nenhuma arquitetura garante lucro consistente. Paper trading obrigatório mínimo de 6 semanas antes de qualquer alocação real.
+
+INDICE
+1. Visão Geral e Changelog v4.2.2
+2. Arquitetura do Sistema
+3. SKILL.md — FLOW v4.2.2 (Tape Reading + CVD + Iceberg)
+4. SKILL.md — CONTEXT v4.2.2 (Macro + DI1F + Ptax + DXY Relativo)
+5. SKILL.md — CYBER v4.2.2 (Score Composto + Filtros Premium)
+6. SKILL.md — EXEC v4.2.2 (Trailing ATR + Violinada + Break-even Dinâmico)
+7. Módulo tape_reader.py v4.2.2 (Lógicas Implementadas)
+8. Gestão de Risco e KPIs v4.2.2
+9. Plano de Validação e Checklist Final
+10. Glossário Técnico Atualizado
+
+1. VISÃO GERAL E CHANGELOG v4.2.2
+Objetivo
+Consolidar a base técnica v4.1 com as recomendações estratégicas da auditoria Manus v4.2, aplicando refinamentos de arquitetura Qwen para entrega final ao projeto. Foco em "malícia institucional", filtragem de ruído e otimização de execução.
+
+Principais Atualizações v4.2.2
+- FLOW: Adição de detecção de Iceberg por renovação, CVD (Cumulative Volume Delta) 1min e Exaustão por TPS
+- CONTEXT: Integração DI1F (curva de juros), tratamento especial para janelas Ptax e análise de fraqueza relativa DXY/WDO
+- EXEC: Substituição de alvos fixos por Trailing Stop dinâmico (1.5x ATR 1min), filtro de "Violinada" e Break-even automático em +3.5 pts
+- CYBER: Recalibração de pesos, foco em setups score >85, penalização de divergências macro
+- Latência: Protocolo híbrido no EXEC para cancelar gatilho se latência IA >5s e preço já deslocou >1.5 pts
+- KPIs: Meta de acerto 65-70%, Profit Factor ≥1.8, slippage médio ≤1.5 pts
+
+Filosofia Operacional
+Tape é a verdade, gráfico é o resumo
+IA analisa contexto, código determinístico executa
+Dúvida é posição zerada
+Preservação de capital > busca por oportunidade
+Estado sempre persistido (Redis + SQLite)
+
+2. ARQUITETURA DO SISTEMA v4.2.2
+Fluxo Operacional
+[Profit Pro + ProfitDLL] → Candles/Book/Tape/Indicadores
+         ↓
+   [bridge_profit_openclaw.py]
+         ↓
+   [OpenClaw localhost:3000]
+         ↓
+   ┌─────┴─────┬─────┬─────┐
+   ↓           ↓     ↓     ↓
+[GRAPH]    [FLOW] [CONTEXT] [TAPE LOCAL]
+Sonnet     Sonnet  Haiku   tape_reader.py
+   │           │      │         │
+   └─────┬─────┴──────┘         │
+         ↓                       │
+      [CYBER] ←──────────────────┘
+      Sonnet + Score v4.2.2
+         ↓
+   CANCELAR/AGUARDAR/ARMAR
+         ↓
+      [EXEC] → Monitoramento 1min + Gatilho Tape
+         ↓
+[Ordem B3 + Redis + Sheets + Telegram]
+         ↓
+    [GUARD] → Watchdog + Health Checks
+
+Componentes Críticos
+- GRAPH: Técnico multi-timeframe (5m+15m), EMA, RSI, MACD, VWAP, POC
+- FLOW: Fluxo + tape reading profissional + CVD + Iceberg + TPS
+- CONTEXT: Macro (DXY, WIN, DI1F), sessão, regime, janelas Ptax
+- CYBER: Orquestrador com score composto, 7 filtros, cálculo de posição
+- EXEC: Execução Python puro, trailing stop, violenada filter, break-even dinâmico
+- GUARD: Processo separado, reconexão automática, relatório diário
+- tape_reader.py: Módulo local pré-processado (Speed, Burst, Sweep, Held, Probing, Iceberg, TPS, CVD)
+
+Latência e Timing
+- Ciclo pré-filtro local: <1s (zero custo API)
+- Chamadas paralelas (asyncio.gather): ~2-3s
+- CYBER decisão: ~2s
+- Total esperado: 5-8s
+- Fallback EXEC: Se latência >5s E preço moveu >1.5 pts → CANCELAR gatilho
+
+3. SKILL.md — FLOW v4.2.2 (ATUALIZADO)
+Identidade
+Agente FLOW do Cyber Trade v4.2.2. Analisa fluxo de ordens, tape reading profissional, CVD e padrões institucionais. Detecta intenção real do mercado.
+
+Input Recebido (JSON)
+{
+  "symbol": "WDOFUT",
+  "timestamp": "ISO8601",
+  "book_atual": { "bids": [...], "asks": [...] },
+  "book_historico_3s": [...],
+  "tape_candle_completo": [...],
+  "tape_metricas": {
+    "tps_atual": 6.2, "tps_media_60s": 3.1, "aceleracao": 2.0,
+    "burst_detectado": true, "burst_direcao": "COMPRA",
+    "sweep_detectado": false, "held_bid_detectado": false,
+    "iceberg_detectado": false, "exaustao_tps": false,
+    "round_lots_detectados": 2
+  },
+  "cvd_1min": -120, "cvd_5min": 340,
+  "delta_candle_atual": 285, "delta_acumulado_dia": 1240,
+  "candle_atual": { "open":5850, "high":5868, "low":5845, "close":5862 }
+}
+
+Protocolo de Análise v4.2.2
+PASSO 1 — Spoofing vs Iceberg
+- Spoof: Ordem >200c some em <2s sem execução → penalidade -30
+- Iceberg (Renovação): Volume absorvido no nível >3x lote visível no book → bônus +40, alerta "ICEBERG detectado: defesa institucional oculta"
+
+PASSO 2 — CVD (Cumulative Volume Delta)
+- CVD 1min subindo + Preço subindo → confirmação forte (+10)
+- CVD 1min caindo + Preço subindo → divergência baixista prioritária (-20, sinal de reversão)
+- CVD 5min confirma tendência do dia → bônus +5 se alinhado
+
+PASSO 3 — Speed, Burst, Sweep, Held (mantidos v4.1)
+- Rajada 3x TPS → +20
+- Burst alinhado → +15
+- Sweep ≥3 níveis → +20 (≥5 → +30)
+- Held Bid/Offer >300c → +25
+
+PASSO 4 — Exaustão por TPS
+- TPS atinge 4x média e cai subitamente SEM rompimento de nível → sinalizar exaustão (-20, alerta "Exaustão de momentum: TPS colapsando sem deslocamento")
+
+PASSO 5 — Rompimento
+- Forte (burst + volume) → +15
+- Fraco (tape lento) → -25
+- Armadilha (rompimento + held no nível) → -30
+
+Cálculo Score FLOW
+Base: 50
+Bônus: Iceberg (+40), Held (+25), Sweep (+20/30), Burst (+15), Speed (+12/20), CVD alinhado (+10/5), Rompimento forte (+15)
+Penalidades: Spoof (-30), Divergência CVD/Preço (-20), Exaustão TPS (-20), Rompimento fraco (-25), Armadilha (-30), Tape desacelerando (-10)
+forca_fluxo = max(0, min(100, base + soma_bonus - soma_penalidades))
+
+Output Obrigatório (JSON)
+{
+  "agente": "FLOW",
+  "direcao_fluxo": "COMPRA|VENDA|NEUTRO",
+  "forca_fluxo": 82,
+  "cvd_1min": -120,
+  "cvd_5min": 340,
+  "divergencia_cvd_preco": true,
+  "iceberg_detectado": true,
+  "exaustao_tps": false,
+  "alertas": ["ICEBERG detectado @ 5860", "Divergência CVD/Preço: sinal de reversão"],
+  "resumo": "Fluxo comprador com iceberg institucional. CVD 1min negativo indicando divergência. Exaustão TPS não confirmada."
+}
+
+Regras Absolutas
+- Divergência CVD/Preço sobrepõe análise gráfica
+- Iceberg só confirmado se volume absorvido >3x book visível
+- Exaustão TPS requer queda súbita SEM rompimento
+- Nunca ignorar divergências macro ou de fluxo
+
+4. SKILL.md — CONTEXT v4.2.2 (ATUALIZADO)
+Identidade
+Agente CONTEXT v4.2.2. Fornece contexto externo: DXY, WIN, DI1F (juros), agenda, janelas Ptax, regime de mercado.
+
+Input Recebido (JSON)
+{
+  "timestamp": "ISO8601",
+  "dxy": { "variacao_30min": 0.18, "tendencia_diaria": "ALTA" },
+  "win_futuro": { "direcao": "BAIXA", "variacao_hoje_pct": -0.27 },
+  "di1f_futuro": { "variacao_1h_pct": 0.45, "inclinação_curva": "SUBINDO" },
+  "wdo_contexto": { "preco_atual": 5862, "atr_diario": 180 },
+  "sessao": { "horario_atual": "10:35", "minutos_para_ptax": 25 },
+  "agenda_macro": { "eventos_hoje": [...], "proximas_2h": [...] }
+}
+
+Protocolo de Análise v4.2.2
+PASSO 1 — Status Macro e Eventos
+- Evento ALTO pendente <30min → BLOQUEADO
+- Evento ALTO publicado <15min → ALERTA_REAÇÃO (penalidade -25)
+- Evento MÉDIO pendente <15min → ALERTA_MODERADO (penalidade -15)
+
+PASSO 2 — DI1F (Juros Brasileiros)
+- DI1F sobe forte (>0.3% em 1h) + WDO cai → distorção de juros, tendência de correção alta → TRAVAR vendas, penalidade -20 para sinais de venda
+- DI1F cai forte + WDO sobe → distorção de juros, tendência de correção baixa → TRAVAR compras, penalidade -20 para sinais de compra
+- Alinhado com taxa → bônus +10
+
+PASSO 3 — Janelas Ptax (10h, 11h, 12h, 13h)
+- Dentro da janela ou <5min antes/depois → qualidade_sessao = "CAUTELA_PTAX"
+- Ação recomendada: aumentar slippage aceitável para 4.5 pts OU pausar 2min
+- Penalidade: -15 se operar dentro da janela sem confirmação extra
+
+PASSO 4 — DXY Fraqueza Relativa
+- DXY rompe máxima recente + WDO não acompanha em 30s → WDO "pesado" (vendedores fortes)
+- Ação: penalidade -15 para compras, bônus +10 para vendas
+- Relatório: "Fraqueza relativa WDO vs DXY detectada"
+
+PASSO 5 — Regime e Sessão
+- TRENDING_FORTE (ATR >1.5x média) → favorece rompimentos
+- RANGE (ATR 0.6-1.0x) → favorece reversões/absorções
+- MORTO (ATR <0.6x) → BLOQUEADO
+- Sessões PROIBIDO: Abertura, Almoço, Pré-fechamento, Janelas Ptax ativas
+
+Output Obrigatório (JSON)
+{
+  "agente": "CONTEXT",
+  "status_macro": "NORMAL|ALERTA_REAÇÃO|BLOQUEADO",
+  "penalidade_score": 15,
+  "di1f_alinhamento": "SUBINDO_WDO_CAINDO",
+  "penalidade_di1f": -20,
+  "ptax_window": true,
+  "penalidade_ptax": -15,
+  "dxy_frac_relativa": true,
+  "penalidade_dxy": -15,
+  "regime_mercado": "TRENDING_NORMAL",
+  "qualidade_sessao": "CAUTELA_PTAX",
+  "alertas": ["Janela Ptax ativa", "DI1F subindo forte com WDO caindo", "DXY rompe máxima sem acompanhamento WDO"],
+  "resumo": "Contexto de cautela. Ptax ativa. DI1F pressionando WDO para baixo. DXY forte mas WDO pesado."
+}
+
+Regras Absolutas
+- Nunca operar contra distorção DI1F/WDO sem filtro extra
+- Janelas Ptax exigem slippage ≥4.5 ou pausa
+- DXY relativo sobrepõe correlação linear
+- Eventos macro iminentes bloqueiam tudo
+
+5. SKILL.md — CYBER v4.2.2 (ATUALIZADO)
+Identidade
+Orquestrador central v4.2.2. Integra GRAPH, FLOW, CONTEXT. Aplica filtros rigorosos. Calcula score composto. Decide ARMAR/AGUARDAR/CANCELAR.
+
+Input Recebido
+{
+  "estado_sistema": { "capital_atual": 50000, "operacoes_hoje": 2, "losses_consecutivos": 0, "resultado_dia_pct": 0.8, "em_cool_down": false },
+  "graph": { /* output GRAPH */ },
+  "flow": { /* output FLOW */ },
+  "context": { /* output CONTEXT */ }
+}
+
+Protocolo de Decisão v4.2.2
+PASSO 1 — Filtros de Bloqueio (qualquer um = CANCELAR)
+- context.status_macro = BLOQUEADO
+- context.qualidade_sessao = PROIBIDO ou CAUTELA_PTAX sem confirmação
+- estado_sistema.em_cool_down = true
+- operacoes_hoje >= 5
+- resultado_dia_pct <= -2.5
+- graph.sinal = NEUTRO ou confianca < 60
+- flow.forca_fluxo < 40
+- context.regime_mercado = MORTO
+- graph.tendencia_master_15m = INDEFINIDA
+- flow.divergencia_cvd_preco = true contra sinal → penalidade grave
+
+PASSO 2 — Alinhamento e Divergências
+- graph.sinal ≠ flow.direcao_fluxo → CANCELAR (exceto divergência de reversão confirmada por CVD)
+- Divergência CVD/Preço prioritária: se price sobe + CVD cai → forçar viés vendedor, mesmo com GRAPH comprador
+
+PASSO 3 — Score Composto v4.2.2
+Pesos: GRAPH 35% | FLOW 35% | CONTEXT 20% | TIMING 5% | AJUSTES 5%
+Cálculo base: (graph.confianca × 0.35) + (flow.forca_fluxo × 0.35) + (context_score × 0.20) + (timing × 0.05)
+Ajustes:
++7 Held Bid/Offer | +5 Iceberg | +5 CVD alinhado | +5 Sweep ≥5 níveis
+-10 Divergência CVD/Preço | -10 DI1F contrário | -10 Ptax ativa | -15 Spoofing | -15 DXY frac relativa contra sinal
+score_final = min(100, max(0, score_base + ajustes))
+
+PASSO 4 — Limiares de Decisão
+score_final >= 85 → ARMAR (setup premium)
+score_final 65-84 → ARMAR (setup padrão)
+score_final 55-64 → AGUARDAR
+score_final < 55 → CANCELAR
+
+PASSO 5 — Cálculo de Posição e Gatilho
+- risco = capital × 1%
+- contratos = min(floor(risco / (distancia_stop × 5)), 3)
+- Ajuste proteção: losses >=2 → contratos=1 | equity filter <0.75 → contratos *= 0.5
+- Gatilho: ROMPIMENTO | PULLBACK_ABSORÇÃO | CONTINUAÇÃO | SWEEP_MOMENTUM
+- Validade: 60-120s conforme tipo
+
+Output Obrigatório (JSON)
+{
+  "agente": "CYBER",
+  "decisao": "ARMAR|AGUARDAR|CANCELAR",
+  "score_final": 88,
+  "direcao": "COMPRA",
+  "contratos": 2,
+  "entrada_zona": 5865.0,
+  "stop": 5852.0,
+  "alvo1": null,
+  "alvo2": null,
+  "rr_minimo": 1.5,
+  "gatilho": { "tipo": "PULLBACK_ABSORÇÃO", "descricao": "Preço retorna à zona 5865 com Held Bid + Iceberg", "validade_segundos": 90 },
+  "risco_financeiro_reais": 130.0,
+  "motivo": "Score 88. Trend alinhado. FLOW 85 com Iceberg + Held Bid. CONTEXT neutro. Setup premium.",
+  "alertas_operador": ["Iceberg institucional detectado", "Janela Ptax em 10min — cautela no slippage"]
+}
+
+Regras Absolutas
+- Nunca autorizar score < 65
+- Divergência CVD/Preço é filtro master
+- Janelas Ptax exigem confirmação extra ou pausa
+- JSON incompleto → ABORTAR
+
+6. SKILL.md — EXEC v4.2.2 (ATUALIZADO)
+Identidade
+Agente EXEC v4.2.2. Código Python puro determinístico. Recebe estado ARMADO. Executa com precisão. Aplica trailing stop, violenada filter, break-even dinâmico, controle de latência.
+
+FASE 1 — Validação do JSON CYBER
+- Verificar campos obrigatórios, coerência de preços, validade do gatilho
+- SE datetime.now() >= validade → ABORTAR (expirado)
+- SE latencia_ia > 5s E deslocamento_preco > 1.5 pts → ABORTAR (hibridização)
+
+FASE 2 — Monitoramento do Gatilho (Loop 5s)
+- Rompimento: preço toca zona + delta_1min > 50 + burst ativo → ATIVADO
+- Pullback: retorna à zona ±1.0 + held_level ativo → ATIVADO
+- Continuação: agressão ≥30c após retração → ATIVADO
+- Sweep: sweep recente + pullback para zona → ATIVADO
+- Timeout → DESARMAR
+
+FASE 3 — Slippage e Entrada
+- slippage <= 1.5 → entrada normal
+- slippage 1.5-3.0 → reduzir contratos 50% (mín 1), alertar
+- slippage > 3.0 → ABORTAR
+- PAPER_MODE=true por padrão
+
+FASE 4 — Monitoramento de Posição (Loop 10s)
+Stop Loss (prioridade máxima):
+- Toca stop → fecha tudo (STOP)
+
+Break-even Dinâmico:
+- SE lucro >= +3.5 pts → mover stop para +0.5 pts (custos pagos)
+- Alerta: "✅ Break-even ativado @ +0.5 pts"
+
+Trailing Stop por ATR (1min):
+- Após break-even ativado ou alvo1 atingido, ativar trailing
+- stop_movel = maximo/minimo_recente ± (1.5 × ATR_1min)
+- Atualizar a cada 30s se preço avançar
+- Alerta: "📈 Trailing stop ajustado @ {preco}"
+
+Filtro "Violinada":
+- SE 2 stops consecutivos onde preço tocou stop e depois foi ao alvo → violenada ativada
+- Ação: aumentar stop em +2 pts para próxima operação | reduzir contratos 50%
+- Alerta: "🎻 Violinada detectada. Ajuste: stop +2pts, mão reduzida."
+
+Saída Antecipada:
+- tape_reader.reversao_detectada(direcao_oposta) → fechar (FLUXO_CONTRARIO)
+- ATR(1min) expande >2.5x → trail mais agressivo
+
+FASE 5 — Registro e Relatório
+- SQLite local + Google Sheets (fallback)
+- Telegram: entrada, parcial, break-even, trailing, saída, motivo, resultado
+- Atualizar risk_manager e cool_down
+
+Regras Absolutas
+- Nunca entrar sem validação completa
+- Trailing stop só após break-even ou alvo1
+- Violinada filter persiste até fim do dia ou 1 trade positivo
+- Latência >5s + deslocamento >1.5pts = cancelamento obrigatório
+- Fechar tudo às 17:15 BRT
+
+7. MÓDULO tape_reader.py v4.2.2 (LÓGICAS IMPLEMENTADAS)
+Iceberg Detection (Renovação)
+- Monitora níveis de book vs volume absorvido no tape
+- SE volume_absorvido_no_nivel > 3 × volume_visivel_book_no_toque → iceberg_detectado = true
+- Bônus +40 para FLOW, alerta prioritário
+
+CVD Tracking
+- Acumula delta 1min e 5min em tempo real
+- Atualiza a cada print do tape
+- Expõe cvd_1min e cvd_5min para FLOW/CYBER
+- Detecta divergência automática: preço sobe + cvd cai → sinal reversão
+
+Exaustão por TPS
+- Monitora TPS 10s vs média 60s
+- SE tps_pico >= 4.0 × média E queda súbita para <1.0 × média SEM rompimento de nível → exaustao_tps = true
+- Penalidade -20, saída antecipada recomendada
+
+Compatibilidade
+- Mantém todas as funções v4.1: Speed, Burst, Sweep, Held, Probing, Round Lots, Rompimento
+- Adiciona campos no TapeMetricas: iceberg_detectado, cvd_1min, cvd_5min, exaustao_tps
+- Serialização to_dict() atualizada para API
+
+8. GESTÃO DE RISCO E KPIs v4.2.2
+Parâmetros Operacionais
+| Parâmetro | Valor v4.2.2 | Justificativa |
+| Risco por operação | 1% capital | Sustentável matematicamente |
+| Stop-day | -2.5% | Preservação de capital |
+| Máx. operações/dia | 5 | Qualidade > quantidade |
+| Cool-down | 3 losses / 30min | Anti-tilt algorítmico |
+| Contratos máx. | 3 minis | Gestão de risco inicial |
+| R:R mínimo | 1.5:1 | EV positiva mesmo com 40% acerto |
+| Score mínimo CYBER | 65 (padrão) / 85 (premium) | Filtro de qualidade |
+| Slippage máx. | 3.0 pts (1.5 alvo) | Flexibilidade com segurança |
+| ATR mínimo 5min | 3.0 pts | Evita mercado morto |
+| Latência IA máx. | 5s (com fallback EXEC) | Controle de deslocamento |
+
+KPIs Alvo v4.2.2
+| KPI | Meta | Alerta se |
+| Acerto geral (rolling 20) | 65-70% | < 55% |
+| Profit Factor (mensal) | ≥ 1.8 | < 1.3 |
+| Drawdown máx dia | ≤ 2.5% | > 2.0% |
+| Drawdown geral | ≤ 10% | > 7% |
+| Score médio CYBER | ≥ 75 | < 65 |
+| Latência ciclo completo | ≤ 5s | > 7s |
+| Custo API mensal | ≤ US$ 35 | > US$ 50 |
+| Uptime sistema | ≥ 99% | < 95% |
+| Rompimento fraco evitado | ≥ 70% acerto | < 50% |
+| Held/Iceberg acerto | ≥ 75% | < 60% |
+
+Expectativa Matemática
+- Acerto alvo: 67% | R:R médio realizado: 1.9:1
+- EV = (0.67 × 1.9) - (0.33 × 1.0) = 1.273 - 0.33 = +0.943R por trade
+- Com 1% risco e ~4 trades/dia úteis → Expectativa mensal sustentável: 2.0-3.5%
+- Drawdowns de 5-8% são normais e gerenciados pelo stop-day e equity filter
+
+9. PLANO DE VALIDAÇÃO E CHECKLIST FINAL
+Cronograma v4.2.2
+Semana 1-2: Implementar tape_reader.py v4.2.2 + indicadores locais + testes unitários
+Semana 3-4: Atualizar SKILL.md FLOW/CONTEXT/CYBER/EXEC + integração OpenClaw
+Semana 5: Validação de latência híbrida + trailing stop ATR + violenada filter
+Semana 6-8: Paper trading intensivo ≥50 trades + calibração de thresholds
+
+Critérios Obrigatórios para Modo Real
+[ ] ≥ 50 operações em paper registradas
+[ ] Acerto ≥ 60% | Profit Factor ≥ 1.5 | Drawdown ≤ 5%
+[ ] Sistema estável ≥ 10 dias sem crash
+[ ] Rompimento fraco evitado ≥ 65% de precisão
+[ ] Redis: recuperação de estado após restart validada
+[ ] GUARD: health checks e relatórios 100% funcionais
+[ ] Capital inicial real: MÁXIMO R$ 5.000 (risco R$ 50/trade)
+[ ] PAPER_MODE=false alterado explicitamente com ciência total
+
+Checklist de Segurança
+[ ] .env com secrets, nunca versionado
+[ ] Stop manual na plataforma como kill switch
+[ ] Plano de contingência manual documentado
+[ ] Logs locais (SQLite) como audit trail
+[ ] Telegram e Sheets testados em cenário de falha de rede
+[ ] Revisão final aprovada pelo gerente de projeto
+
+10. GLOSSÁRIO TÉCNICO ATUALIZADO
+| Termo | Definição |
+| WDO | Mini Dólar Futuro B3. US$10.000/lote. 1 ponto = R$5 |
+| CVD | Cumulative Volume Delta. Compra agressiva - venda agressiva acumulada |
+| Iceberg | Ordem grande oculta. Só parte visível no book. Detectado por renovação de volume >3x |
+| TPS | Ticks Per Second. Velocidade de prints no tape |
+| Exaustão TPS | Queda súbita de TPS sem rompimento. Fim de momentum |
+| DI1F | Futuro de DI (juros brasileiros). Correlação com WDO via distorção de taxa |
+| Ptax | Janelas de formação da taxa de câmbio BACEN (10h,11h,12h,13h). Alta erraticidade |
+| DXY Relativo | Fraqueza/força do WDO vs DXY. Divergência indica pressão interna |
+| Trailing Stop ATR | Stop móvel = preço ± 1.5×ATR(1min). Surfa tendências |
+| Violinada | Stop caçado e preço volta ao alvo. Filtro: +2pts stop, mão reduzida |
+| Break-even Dinâmico | Stop → +0.5 pts aos +3.5 pts de lucro. Protege custos |
+| Latência Híbrida | EXEC cancela se IA >5s E preço moveu >1.5pts. Controle de slippage |
+| EV | Expected Value. Média ponderada dos resultados. Meta >0.5R |
+| Drawdown | Redução do capital vs pico. Gerenciado por stop-day e equity filter |
+
+REGISTRO DE VERSÕES
+| Versão | Data | Alterações |
+| v4.1 | Abr/2026 | 6 agentes, tape reading completo, asyncio, prompt caching |
+| v4.2 (Manus) | Abr/2026 | Auditoria estratégica: Iceberg, CVD, Trailing ATR, Ptax, DI1F, Violinada |
+| v4.2.2 (Qwen) | Abr/2026 | Consolidação técnica, SKILL.md atualizados, latência híbrida, KPIs recalibrados, pronto para revisão final |
+
+DOCUMENTO ENCERRADO
+Preparado para envio ao Gerente de Projeto (Claude) para revisão técnica final, validação de arquitetura e aprovação para fase de paper trading intensivo.
+"O tape é a verdade. O gráfico é apenas o resumo do que já aconteceu."
+"Malícia institucional não se ensina. Se codifica."
+"Disciplina > Estratégia. Risco > Lucro. Sobrevivência > Ego."

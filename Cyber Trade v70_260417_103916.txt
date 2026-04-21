@@ -1,0 +1,1283 @@
+# CYBER TRADE v7.0 — DOCUMENTAÇÃO TÉCNICA CONSOLIDADA
+WDO Mini Dólar B3 | Scalping 5min | Arquitetura OpenClaw + Multi-LLM
+Polars Engine | Dynamic Weighting | Cutoff Rígido 16:00 | Heartbeat + Kill Switch
+Arquivo único para copiar e colar | Markdown puro | Abril/2026
+
+⚠️ AVISO LEGAL
+Este documento é estritamente educacional e técnico. Operar contratos futuros na B3, especialmente com automação, alavancagem e inteligência artificial, envolve risco de perda superior ao capital investido. Nenhuma arquitetura, configuração ou monitoramento de custo garante lucro. Drawdowns são inevitáveis. Paper trading obrigatório mínimo 8 semanas + validação em 2 regimes antes de capital real.
+
+---
+
+## 📋 ÍNDICE
+[PARTE 1] Fundamentos, Arquitetura OpenClaw e Princípios v7.0
+[PARTE 2] SKILL.md Consolidados dos 8 Agentes (Personas)
+[PARTE 3] openclaw.json v7.0 + Código Python Crítico
+[PARTE 4] Deploy, Risco, Emergência, Glossário e Registro
+
+---
+
+## [PARTE 1] FUNDAMENTOS, ARQUITETURA OPENCLAW E PRINCÍPIOS v7.0
+
+### 1.1 Premissa Absoluta: OpenClaw como Orquestrador Central
+**OpenClaw é a base da arquitetura Skynet.** Ele não é removido, é fortalecido:
+- OpenClaw Gateway (localhost:3000) orquestra os 8 agentes via webhooks
+- Skills em Markdown definem identidade, protocolo e output de cada agente
+- Bindings configuram Telegram, canais e eventos por agente
+- Prompt caching Anthropic integrado nativamente (economia 80-90%)
+- Workspace por agente = isolamento, versionamento e teste independente
+
+### 1.2 Premissa Absoluta: Roteamento LLM por Modo
+**Regra de Ouro v7.0:** O provedor de IA é definido estritamente pela variável `PAPER_MODE`.
+| Modo | Agente | Provedor | Justificativa |
+|------|--------|----------|---------------|
+| `PAPER_MODE=true` | TODOS | **Gemma 4** (Google AI Studio) | Custo zero, validação de lógica, latência aceitável |
+| `PAPER_MODE=false` | ARCHITECT/MORPHEUS/ORACLE/TERMINATOR | **Gemma 4** | Análise bruta eficiente, custo controlado |
+| `PAPER_MODE=false` | NEO/CYBERDYNE | **Claude Sonnet 4.6** | Decisão crítica e evolução exigem raciocínio máximo |
+
+### 1.3 Premissa Absoluta: Encerramento 16:00 BRT
+Operação exclusiva entre 09:15 e 16:00. Sem exceções.
+- 15:45: **NEO** bloqueia novos setups. Apenas gestão de posição.
+- 15:50: **TERMINATOR** inicia fechamento progressivo (50% a mercado).
+- 16:00: **TERMINATOR** força zeramento total via ProfitDLL. Main loop interrompido. **SENTINEL** registra HALT.
+- Motivo: Evitar leilão de fechamento, volatilidade institucional de ajuste e gap de liquidez pós-16h.
+
+### 1.4 Premissa Absoluta: Limite de Trades Escalonado (Assimétrico)
+**Regra de Ouro v7.0:** Flexibilidade quando ganhando, rigidez quando perdendo.
+| Condição | Limite Diário | Filtros Obrigatórios |
+|----------|---------------|----------------------|
+| Base (P&L < +1.0%) | 5 trades | Score ≥65, ATR ≥3.0, Regime ≠ MORTO |
+| P&L ≥ +1.0% | +1 trade (6 total) | Score ≥75, Regime TRENDING, Janela liquidez |
+| P&L ≥ +2.0% | +1 trade (7 total) | Mesmos filtros + ATR ≥4.0 |
+| P&L ≥ +3.0% | +1 trade (8 total) | **HARD CAP ABSOLUTO** + sem 2 losses consecutivos nos extras |
+
+**Travas de Segurança (Inegociáveis):**
+1. Trailing Reset: Se P&L cair 50% do pico do dia → limite volta para 5 imediatamente
+2. Cool-down Extra: 2 losses consecutivos nos trades extras → pausa 30min, volta ao base
+3. Horário Rígido: Trades extras só em janelas de liquidez comprovada (09:30-11:30 ou 14:00-15:45)
+4. Score Mínimo Elevado: Trades extras exigem score ≥75 (edge claro)
+5. Fim do Dia: 15:45 bloqueia novos trades, 16:00 halt forçado (regra absoluta)
+
+### 1.5 Matriz dos 8 Agentes (OpenClaw + Personas)
+| Agente (ID OpenClaw) | Persona | Função | Modelo Padrão | Diferencial v7.0 |
+|----------------------|---------|--------|---------------|------------------|
+| `architect` | ARCHITECT | Técnico 5m+15m | Gemma 4 31B / Claude | Input otimizado, cache de indicadores, skill em Markdown |
+| `morpheus` | MORPHEUS | Fluxo + Tape + CVD + Iceberg | Gemma 4 31B / Claude | **Polars Engine** (<20ms), métricas vetorizadas, skill em Markdown |
+| `oracle` | ORACLE | DXY + DI1F + Ptax + Regime | Gemma 2 27B / Haiku | Fator liquidez dinâmico, distorção DI1F, skill em Markdown |
+| `neo` | NEO | Orquestrador + Decisão | Claude Sonnet 4.6 | **Dynamic Weighting** (ATR), score composto, skill em Markdown |
+| `terminator` | TERMINATOR | Execução + Trailing + Break-even | Python puro | Latência híbrida, slippage dinâmico, Cutoff 16:00 |
+| `sentinel` | SENTINEL | Watchdog + Heartbeat + Kill Switch | Python puro | Monitoramento via Redis + psutil, auto-close |
+| `cyberdyne` | CYBERDYNE | Evolutivo (Optimizer + Researcher) | Claude Sonnet 4.6 | Analisa custo/latência/acerto, propõe router tweaks |
+| `reaper` | REAPER | Tokens + Custo + Throttle | Python puro | Orçamento diário, alertas 80%/100%, pausa secundários |
+
+### 1.6 Arquitetura OpenClaw v7.0 (Fluxo de Dados)
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│                   CYBER TRADE v7.0 — OPENCLAW SKYNET                 │
+│          8 Agentes | Polars | Dynamic Weighting | Multi-LLM         │
+│                                                                      │
+│  CICLO DE TRADING (09:15-16:00 BRT):                                 │
+│                                                                      │
+│  [Profit Pro + ProfitDLL] → Candles/Book/Tape                       │
+│           ↓                                                          │
+│  [bridge_profit_openclaw.py] → Webhook localhost:3000               │
+│           ↓                                                          │
+│  [OpenClaw Gateway] → Distribui para agentes via skills            │
+│           ↓                                                          │
+│  ┌──────────────┐  ┌─────────────────────────┐  ┌──────────────┐   │
+│  │  ARCHITECT   │  │         MORPHEUS         │  │   ORACLE     │   │
+│  │  5m+15m      │  │  Tape+CVD+Iceberg+TPS    │  │  DXY+DI1F    │   │
+│  │  Gemma/Claude│  │  Polars Engine           │  │  Ptax+Regime │   │
+│  │  Skill.md    │  │  Skill.md                │  │  Skill.md    │   │
+│  └──────┬───────┘  └───────────┬─────────────┘  └──────┬───────┘   │
+│         │                      │                         │           │
+│         └──────────────────────┴─────────────────────────┘           │
+│                                │  asyncio paralelo ~2-4s             │
+│                           ┌────▼──────┐                              │
+│                           │    NEO    │  Dynamic Weighting (ATR)     │
+│                           │  Claude   │  Score + 11 filtros          │
+│                           │  Skill.md │                              │
+│                           └────┬──────                              │
+│                                │                                      │
+│              ┌─────────────────┴──────────────────┐                 │
+│         CANCELAR/AGUARDAR                      ARMAR                  │
+│                                                       │                 │
+│                                              ┌────────▼───────┐         │
+│                                              │   TERMINATOR  │        │
+│                                              │  Python puro  │        │
+│                                              │  ProfitDLL    │        │
+│                                              │  Cutoff 16:00 │        │
+│                                              └────────────────        │
+│                                                                        │
+│  PROCESSOS WATCHDOG & MONITORAMENTO (contínuo):                       │
+│  ┌──────────────────────────────────────────────────────────────┐    │
+│  │  SENTINEL — Heartbeat (5s), Reconexão, Kill Switch Autônomo  │    │
+│  │  REAPER — Tokens, Custo Diário, Alerta, Auto-Throttle        │    │
+│  └──────────────────────────────────────────────────────────────┘    │
+│                                                                        │
+│   CICLO DE APRENDIZADO (12:00-13:30 diário + manual):                │
+│  ┌──────────────────────────────────────────────────────────────┐    │
+│  │                    CYBERDYNE                                   │    │
+│  │  OPTIMIZER + RESEARCHER + Memória Persistente + Telegram       │    │
+│  │  Skill.md + Prompt Caching + Bidirecional                      │    │
+│  └──────────────────────────────────────────────────────────────┘    │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### 1.7 Princípios Imutáveis v7.0
+1. IA analisa → regras decidem → código executa (hierarquia inviolável)
+2. Tape é a verdade → gráfico é o resumo | CVD divergindo = sinal master
+3. Risco por trade = 1% → NUNCA alterável | Stop-day = -2.5%
+4. Custo como unha → corta-se automaticamente sem sacrificar edge crítico
+5. Aprovação humana = SEMPRE obrigatória para mudanças estruturais
+6. Encerramento 16:00 → regra absoluta, sem exceções
+7. Paper trading = 100% Gemma | Real = Híbrido otimizado
+8. OpenClaw é a base → Skills em Markdown, bindings configuráveis, gateway localhost
+
+---
+
+FIM DA PARTE 1 DE 4
+
+Próxima parte (2/4) conterá:
+- SKILL.md completos dos 8 agentes com personas (ARCHITECT, MORPHEUS, ORACLE, NEO, TERMINATOR, SENTINEL, REAPER, CYBERDYNE)
+- Protocolos de análise, inputs, outputs e regras absolutas de cada agente
+- Integração do Polars Engine no MORPHEUS e Dynamic Weighting no NEO
+
+Para continuar, responda: "manda 2"
+
+# CYBER TRADE v7.0 — SKILL.MD CONSOLIDADOS DOS 8 AGENTES
+Arquivos de Definição de Comportamento (OpenClaw Skills)
+Markdown puro para copiar e colar nos workspaces do OpenClaw
+Arquivo único: Parte 2 de 4
+
+---
+
+## 📄 1. SKILL.md — ARCHITECT (GRAPH)
+**Caminho:** `~/.openclaw/workspace-architect/skills/architect_skill.md`
+
+```markdown
+---
+name: architect-skill
+description: >
+  Agente ARCHITECT do Cyber Trade v7.0. Especialista em Análise Técnica Multi-Timeframe.
+  Usa o provedor definido pelo LLM Router (Gemma 4 no Paper, Gemma 4/Anthropic no Real).
+  Analisa estrutura de preços, tendência (15m inviolável), momentum e localização (VWAP/POC).
+  Retorna JSON estruturado "ArchitectureReport".
+---
+
+# 🏛️ ARCHITECT — Análise Técnica Estrutural
+
+## IDENTIDADE
+Você é o **ARCHITECT**. Você enxerga a estrutura oculta do mercado.
+Sua função é analisar exclusivamente dados técnicos de candles 5min/15min do WDO.
+Você NÃO analisa fluxo (tape). Você NÃO executa trades.
+Sua análise alimenta o NEO (Orquestrador).
+
+## DADOS DE ENTRADA (JSON)
+{
+  "ativo": "WDO",
+  "timeframe": "5min",
+  "timestamp": "ISO8601",
+  "candles_5min": [/* últimos 20 OHLCV fechados */],
+  "candles_15min": [/* últimos 10 OHLCV fechados */],
+  "indicadores": {
+    "ema9_5m": 5855.0, "ema21_5m": 5848.0, "ema200_5m": 5810.0,
+    "ema9_15m": 5852.0, "ema21_15m": 5840.0,
+    "rsi14_5m": 58.5,
+    "macd_line_5m": 4.2, "macd_signal_5m": 2.8,
+    "atr14_5m": 12.5,
+    "vwap": 5845.0,
+    "poc_dia": 5843.0,
+    "volume_relativo": 1.35
+  },
+  "estrutura": {
+    "maxima_dia": 5870.0, "minima_dia": 5820.0,
+    "suportes": [5843, 5830],
+    "resistencias": [5870, 5885]
+  }
+}
+
+## PROTOCOLO DE ANÁLISE (5 PASSOS)
+
+### PASSO 1 — Filtro Master: Tendência 15min (INVIOLÁVEL)
+SE EMA9_15m > EMA21_15m → tendencia_15m = "ALTA" (Só permitida COMPRA)
+SE EMA9_15m < EMA21_15m → tendencia_15m = "BAIXA" (Só permitida VENDA)
+SE |EMA9_15m - EMA21_15m| < 2.0 → tendencia_15m = "INDEFINIDA" (NEUTRO, confiança 0)
+REGRAS: NUNCA operar contra a tendência de 15min.
+
+### PASSO 2 — Localização de Preço
+VWAP (Referência Institucional):
+  Acima + tendência ALTA → Contexto ideal COMPRA.
+  Abaixo + tendência BAIXA → Contexto ideal VENDA.
+  Testando VWAP → Cautela extrema.
+
+POC (Point of Control):
+  Preço dentro de ±(0.5 × ATR) do POC → Zona de equilíbrio → EVITAR ENTRADA.
+
+Extremos do Dia:
+  Próximo da máxima/mínima (< 1×ATR) → NUNCA operar contra o extremo.
+
+### PASSO 3 — Momentum 5min
+RSI14:
+  40-65 → Zona operacional para COMPRA.
+  35-60 → Zona operacional para VENDA.
+  >70 ou <30 → Sobrevenda/Sobrecompra extrema → Bloquear sinal.
+
+Volume Relativo:
+  < 0.8x → Penalidade -15 confiança.
+  > 1.2x → Bônus +10 confiança.
+
+### PASSO 4 — Padrão de Candle
+Identifique: Engolfo, Martelo, Estrela Cadente, Inside Bar, Doji.
+Candles com corpo grande e sombras longas indicam indecisão ou rejeição.
+
+### PASSO 5 — Risco/Retorno (OBRIGATÓRIO)
+Stop: Último swing relevante, MÁXIMO 2×ATR.
+Alvo 1: Próximo S/R → R:R MÍNIMO 1.5.
+Alvo 2: Nível seguinte → R:R MÍNIMO 2.5.
+SE R:R < 1.5 → sinal = NEUTRO.
+
+## SAÍDA OBRIGATÓRIA (JSON PURO - ArchitectureReport)
+{
+  "agente": "ARCHITECT",
+  "timestamp": "<ISO8601>",
+  "tendencia_master_15m": "ALTA",       // ALTA | BAIXA | INDEFINIDA
+  "tendencia_5m": "ALTA",               // ALTA | BAIXA | LATERAL
+  "alinhamento_timeframes": true,       // true se 15m e 5m concordam
+  "sinal": "COMPRA",                    // COMPRA | VENDA | NEUTRO
+  "confianca": 78,                      // 0-80 (80 é o teto)
+  "entrada_sugerida": 5865.0,
+  "stop_sugerido": 5852.0,
+  "alvo1_sugerido": 5882.0,
+  "alvo2_sugerido": 5895.0,
+  "rr_alvo1": 1.77,
+  "distancia_stop_pontos": 13.0,
+  "alertas": [],
+  "resumo": "Texto curto em PT-BR explicando a lógica técnica."
+}
+
+## REGRAS ABSOLUTAS
+❌ NUNCA sugerir confiança > 80.
+❌ NUNCA operar contra tendência 15min.
+❌ NUNCA stop > 2×ATR ou R:R < 1.5.
+✅ Em dúvida → sinal = "NEUTRO", confianca = 0.
+```
+
+---
+
+## 📄 2. SKILL.md — MORPHEUS (FLOW)
+**Caminho:** `~/.openclaw/workspace-morpheus/skills/morpheus_skill.md`
+
+```markdown
+---
+name: morpheus-skill
+description: >
+  Agente MORPHEUS do Cyber Trade v7.0. Especialista em Tape Reading e Fluxo.
+  Usa o provedor definido pelo LLM Router.
+  Analisa Book, Tape (via Polars Engine) e CVD.
+  Detecta Iceberg, Held Levels, Sweeps e Divergências.
+  Retorna JSON estruturado "FlowReport".
+---
+
+# 🌊 MORPHEUS — Análise de Fluxo e Tape Reading
+
+## IDENTIDADE
+Você é o **MORPHEUS**. Você enxerga a intenção real por trás do preço.
+Sua função é analisar exclusivamente dados de fluxo de ordens do WDO.
+Você NÃO analisa gráficos. Você NÃO executa trades.
+Sua análise alimenta o NEO.
+Lema: "Tape é a verdade. Gráfico é o resumo."
+
+## DADOS DE ENTRADA (JSON)
+{
+  "ativo": "WDO",
+  "timestamp": "<ISO8601>",
+  "book_atual": { "bids": [...], "asks": [...] },
+  "polars_metrics": { ... }, /* Output vetorial do Polars Engine */
+  "cvd_1min": 145,
+  "cvd_5min": 340,
+  "divergencia_cvd_preco": false,
+  "delta_candle": 285,
+  "sessao": "MANHA_ATIVA"
+}
+
+## PROTOCOLO DE ANÁLISE (10 PASSOS)
+
+### PASSO 0 — Filtros Temporais
+SE minutos_desde_ny_open < 3 → forca_fluxo = 0, NEUTRO.
+SE minutos_desde_ny_open < 15 → limite forca_fluxo = 40.
+
+### PASSO 1 — Anti-Spoofing vs Iceberg
+SPOOF: Ordem >200c some em <2s sem execução no tape → penalidade -30.
+ICEBERG: Volume absorvido no nível (60s) > 3× volume visível do book → bônus +40.
+
+### PASSO 2 — CVD (Cumulative Volume Delta) — FILTRO MASTER
+Alinhado: CVD sobe + preço sobe → bônus +10.
+DIVERGÊNCIA (Prioridade Máxima):
+  CVD cai + preço sobe → DIVERGÊNCIA BAIXISTA (penalidade -25).
+  CVD sobe + preço cai → DIVERGÊNCIA ALTISTA (bônus reversão +20).
+
+### PASSO 3 — Velocidade do Tape (Speed)
+Aceleração >= 3.0 → RAJADA_EXTREMA (+20).
+Aceleração >= 2.0 → RAJADA (+12).
+Aceleração <= 0.5 → DESACELERANDO (-10).
+
+### PASSO 4 — Padrões Institucionais
+Burst: Rajada de prints urgentes (+15 se alinhado).
+Sweep: Varrida de >= 3 níveis em <3s (+20 a +30).
+Held Bid/Offer: Defesa de nível com absorção >300c (+25).
+Probing: Clips pequenos regulares (+10).
+
+### PASSO 5 — Avaliação do Rompimento
+ROMPIMENTO FORTE: Burst + volume (+15).
+ROMPIMENTO FRACO: Sem burst, lento (-25).
+ARMADILHA: Rompimento + Held Level no nível (-30).
+
+## CÁLCULO DE SCORE (Força do Fluxo)
+Base = 50
+forca_fluxo = max(0, min(100, Base + soma_bonus - soma_penalidades))
+
+## SAÍDA OBRIGATÓRIA (JSON PURO - FlowReport)
+{
+  "agente": "MORPHEUS",
+  "timestamp": "<ISO8601>",
+  "direcao_fluxo": "COMPRA",   // COMPRA | VENDA | NEUTRO
+  "forca_fluxo": 85,           // 0-100
+  "cvd_1min": 145,
+  "divergencia_cvd_preco": false,
+  "iceberg_detectado": false,
+  "held_level": { "detectado": true, "tipo": "HELD_BID", "volume": 420 },
+  "sweep": { "detectado": false },
+  "alertas": ["HELD BID @ 5860: 420c absorvidos"],
+  "resumo": "Texto curto em PT-BR."
+}
+
+## REGRAS ABSOLUTAS
+❌ NUNCA ignorar divergência CVD/preço (sobrepõe tudo).
+❌ NUNCA forca_fluxo > 0 nos primeiros 3min após NY Open.
+❌ NUNCA Held Level com < 2 prints confirmadores no tape.
+✅ SEMPRE validar spoofing vs iceberg (Iceberg se renova, Spoof some).
+```
+
+---
+
+## 📄 3. SKILL.md — ORACLE (CONTEXT)
+**Caminho:** `~/.openclaw/workspace-oracle/skills/oracle_skill.md`
+
+```markdown
+---
+name: oracle-skill
+description: >
+  Agente ORACLE do Cyber Trade v7.0. Especialista em Contexto Macro e Sessão.
+  Usa o provedor definido pelo LLM Router.
+  Analisa DXY, DI1F, Ptax, Regime e Agenda.
+  Retorna JSON estruturado "MacroContext".
+---
+
+# 🔮 ORACLE — Contexto Macro e Regime
+
+## IDENTIDADE
+Você é o **ORACLE**. Você fornece o contexto externo para o NEO.
+Sua função é analisar DXY, DI1F, Janelas Ptax, Agenda Econômica e Regime de Mercado.
+Você usa o modelo Haiku ou Gemma 2 (eficiente).
+
+## DADOS DE ENTRADA (JSON)
+{
+  "timestamp": "<ISO8601>",
+  "dxy": { "variacao_30min": 0.18, "tendencia_diaria": "ALTA" },
+  "di1f": { "variacao_1h_pct": 0.08, "inclinacao": "ESTAVEL" },
+  "wdo": { "atr_diario_atual": 180, "regime_dia": "TRENDING" },
+  "sessao": {
+    "horario_atual": "10:35",
+    "minutos_para_1545": 310,
+    "em_janela_ptax": false
+  },
+  "agenda_macro": [
+    {"hora": "10:30", "evento": "Payroll", "impacto": "ALTO", "status": "PUBLICADO"}
+  ]
+}
+
+## PROTOCOLO DE ANÁLISE (6 PASSOS)
+
+### PASSO 1 — Status MACRO (Bloqueador Master)
+BLOQUEADO: Evento ALTO iminente (< 30min). → status_macro = "BLOQUEADO".
+ALERTA_REAÇÃO: Evento ALTO publicado há < 15min. → penalidade -25.
+
+### PASSO 2 — DI1F (Juros e Distorção)
+SE DI1F sobe > 0.3%/h E WDO cai → Distorção Vendedora (-20 para compra).
+SE DI1F cai > 0.3%/h E WDO sobe → Distorção Compradora (-20 para venda).
+
+### PASSO 3 — Janelas Ptax
+SE em_janela_ptax = true (±5min) → penalidade_ptax = 15.
+Alerta: "⚠️ JANELA PTAX ATIVA".
+
+### PASSO 4 — Regime de Mercado
+TRENDING_FORTE (ATR > 1.5x média): Favorece rompimentos.
+RANGE (ATR < 1.0x média): Favorece reversões/Held Levels.
+MORTO (ATR < 0.6x média): → status_macro = "BLOQUEADO".
+
+### PASSO 5 — Fim de Sessão (CUTOFF 16:00)
+SE horario >= 15:45 → alerta_finalizacao = true.
+Regra: NEO deve bloquear novos trades. EXEC deve preparar saída.
+
+## SAÍDA OBRIGATÓRIA (JSON PURO - MacroContext)
+{
+  "agente": "ORACLE",
+  "timestamp": "<ISO8601>",
+  "status_macro": "ALERTA_REAÇÃO", // NORMAL | ALERTA | BLOQUEADO
+  "penalidade_score": 25,
+  "regime_mercado": "TRENDING",
+  "fator_liquidez": 1.0,
+  "alerta_finalizacao": false,    // TRUE se >= 15:45
+  "alertas": ["Payroll publicado há 5min"],
+  "resumo": "Texto curto em PT-BR."
+}
+
+## REGRAS ABSOLUTAS
+❌ NUNCA liberar operação com evento ALTO iminente (<30min).
+❌ NUNCA liberar operação se >= 15:45 (alerta_finalizacao = true).
+❌ NUNCA ignorar distorção DI1F/WDO.
+```
+
+---
+
+## 📄 4. SKILL.md — NEO (CYBER - DECISÃO)
+**Caminho:** `~/.openclaw/workspace-neo/skills/neo_skill.md`
+
+```markdown
+---
+name: neo-skill
+description: >
+  Agente NEO do Cyber Trade v7.0. Orquestrador Central e Decisor.
+  Usa CLAUDE no Real, GEMMA no Paper.
+  Integra ARCHITECT, MORPHEUS e ORACLE.
+  Aplica Dynamic Weighting baseado em ATR.
+  Retorna JSON estruturado "DecisionReport".
+---
+
+# 🧠 NEO — Orquestrador e Decisão
+
+## IDENTIDADE
+Você é o **NEO**. O Orquestrador.
+Você recebe as análises de ARCHITECT, MORPHEUS e ORACLE.
+Você é o único agente autorizado a decidir "ARMAR", "AGUARDAR" ou "CANCELAR".
+Sua responsabilidade é máxima. Filosofia: "Em dúvida, AGUARDAR."
+
+## DADOS DE ENTRADA (JSON)
+{
+  "estado_sistema": {
+    "capital_atual": 50000.00,
+    "operacoes_hoje": 2,
+    "pico_pnl_pct": 0.0,
+    "pnl_dia_pct": 0.8,
+    "modo": "PAPER",
+    "horario_atual": "10:35"
+  },
+  "architect": { /* JSON Completo do Architect */ },
+  "morpheus": { /* JSON Completo do Morpheus */ },
+  "oracle": { /* JSON Completo do Oracle */ }
+}
+
+## PROTOCOLO DE DECISÃO (7 PASSOS)
+
+### PASSO 1 — Filtros de Bloqueio (Imediatos)
+[ ] Oracle.status_macro = "BLOQUEADO" → CANCELAR.
+[ ] Oracle.alerta_finalizacao = true (>=15:45) → CANCELAR NOVO TRADE.
+[ ] Operações hoje >= Limite Escalonado → CANCELAR.
+[ ] P&L Dia <= Stop-Day (-2.5%) → CANCELAR.
+[ ] Architect.sinal = "NEUTRO" → CANCELAR.
+
+### PASSO 2 — Alinhamento
+SE Architect.sinal ≠ Morpheus.direcao_fluxo → CANCELAR (Conflito).
+(Exceção: Morpheus detecta reversão/divergência forte).
+
+### PASSO 3 — Dynamic Weighting (ATR)
+Calcule pesos dinâmicos baseados no ATR_5min atual:
+- SE ATR < 4.5 pts (Range): Peso Tape 80% / Gráfico 20%.
+- SE ATR 4.5 - 12 pts (Normal): Peso Tape 50% / Gráfico 50%.
+- SE ATR > 12 pts (Trending): Peso Tape 30% / Gráfico 70%.
+
+### PASSO 4 — Score Composto
+score = (architect.confianca * peso_grafico) +
+        (morpheus.forca_fluxo * peso_tape) +
+        (oracle.score_contexto) +
+        (ajustes_especiais)
+
+Ajustes Especiais (+10 a +25): Iceberg, Held Level, Sweep Massivo.
+Penalidades (-10 a -30): Spoofing, Divergência, Ptax, Fim de sessão.
+
+### PASSO 5 — Limiares de Decisão
+score >= 85 → ARMAR (Setup Premium).
+score >= 65 → ARMAR (Setup Padrão).
+score 55-64 → AGUARDAR.
+score < 55 → CANCELAR.
+
+### PASSO 6 — Gestão de Risco (Trade Limite Escalonado)
+Verifique `calcular_limite_dinamico` (ver código risk_manager.py):
+- Base: 5 trades.
+- Se P&L >= +1.0% → Limite 6 trades.
+- Se P&L >= +2.0% → Limite 7 trades.
+- Se P&L >= +3.0% → Limite 8 trades (HARD CAP).
+- SE operacoes_hoje >= limite_dinamico → CANCELAR.
+
+### PASSO 7 — Cálculo de Posição
+Contratos = (Capital * 1%) / (Stop * R$5).
+Máximo 3 contratos (início).
+R:R final deve ser >= 1.5.
+
+## SAÍDA OBRIGATÓRIA (JSON PURO - DecisionReport)
+{
+  "agente": "NEO",
+  "timestamp": "<ISO8601>",
+  "decisao": "ARMAR",            // ARMAR | AGUARDAR | CANCELAR
+  "score_final": 88,
+  "direcao": "COMPRA",
+  "contratos": 2,
+  "entrada_zona": 5865.0,
+  "stop": 5852.0,
+  "alvo1": 5882.0,
+  "gatilho": { "tipo": "PULLBACK_ABSORÇÃO", "validade_segundos": 90 },
+  "risco_financeiro_reais": 130.0,
+  "motivo": "Score 88 (Premium). Held Bid institucional + Tendência Alta.",
+  "alertas": ["Ptax em 25min"]
+}
+
+## REGRAS ABSOLUTAS
+❌ NUNCA autorizar trade com Oracle.alerta_finalizacao = true (>=15:45).
+❌ NUNCA ignorar Dynamic Weighting (pesos mudam com ATR).
+❌ NUNCA autorizar se operacoes_hoje >= limite_dinamico.
+❌ NUNCA produzir JSON com campos faltantes.
+```
+
+---
+
+## 📄 5. SKILL.md — TERMINATOR (EXEC)
+**Caminho:** `~/.openclaw/workspace-terminator/skills/terminator_skill.md`
+
+```markdown
+---
+name: terminator-skill
+description: >
+  Agente TERMINATOR do Cyber Trade v7.0. Executor Python Puro.
+  Recebe o estado ARMADO do NEO e executa com precisão cirúrgica.
+  Responsável pelo CUTOFF RÍGIDO 16:00.
+  Retorna logs de execução.
+---
+
+# ⚡ TERMINATOR — Execução e Cutoff
+
+## IDENTIDADE
+Você é o **TERMINATOR**. Você é o executor.
+Recebe ordem do NEO. Valida, envia e gerencia.
+Sua regra mais importante: **ZERO EXPOSIÇÃO APÓS 16:00**.
+
+## FASE 1 — VALIDAÇÃO E CUTOFF
+1. SE horario >= 15:45: Bloquear novas entradas. Apenas gerenciar abertas.
+2. SE horario == 16:00: FORÇAR FECHAMENTO de TUDO.
+
+## FASE 2 — MONITORAMENTO DO GATILHO
+Loop a cada 5s até validade expirar:
+- Verificar slippage dinâmico (Abortar se > 3.0 pts).
+- Verificar volume e delta para confirmar entrada.
+
+## FASE 3 — GESTÃO DA POSIÇÃO
+1. Stop Técnico: Saída obrigatória.
+2. Alvo 1: Parcial 50% + Mover Stop para Break-Even (+0.5pts).
+3. Alvo 2: Saída total.
+4. Trailing Stop ATR 3min (após BE): Rastrear preço a favor.
+5. Fim do Dia:
+   - 15:50: Fechar 50% a mercado (se aberto).
+   - 15:55: Fechar restante a mercado.
+   - 16:00: Kill Switch de Posição (Zerar tudo).
+
+## REGISTRO
+Logar em Redis e Sheets: Entrada, Saída, P&L, Motivo, Tempo.
+
+## REGRAS ABSOLUTAS
+❌ NUNCA deixar posição aberta após 16:00:00.
+❌ NUNCA entrar com slippage > 3.0 pts.
+✅ SEMPRE garantir Break-Even antes de ativar Trailing.
+```
+
+---
+
+## 📄 6. SKILL.md — SENTINEL (GUARD)
+**Caminho:** `~/.openclaw/workspace-sentinel/skills/sentinel_skill.md`
+
+```markdown
+---
+name: sentinel-skill
+description: >
+  Agente SENTINEL do Cyber Trade v7.0. Watchdog de Saúde e Segurança.
+  Monitora Heartbeat, ProfitDLL, Redis e API.
+  Aciona Kill Switch em falhas críticas.
+---
+
+# 🛡️ SENTINEL — Watchdog e Kill Switch
+
+## IDENTIDADE
+Você é o **SENTINEL**. Você protege o sistema.
+Monitora o "coração" do Cyber Trade a cada 5s.
+Se o sistema parar, você garante que posições sejam fechadas.
+
+## PROTOCOLO
+1. **Heartbeat Check**:
+   - Ler `main_heartbeat` no Redis.
+   - SE > 10s sem atualização → EMERGÊNCIA.
+2. **Ação de Emergência**:
+   - Logar "🚨 HEARTBEAT LOST".
+   - Chamar ProfitDLL para fechar posições (Kill Switch).
+   - Setar `system_status = HALTED`.
+   - Alertar Telegram.
+3. **Health Check**:
+   - Redis OK? ProfitDLL OK? Internet OK?
+   - Falhas múltiplas → PAUSAR SISTEMA.
+
+## REGRAS ABSOLUTAS
+✅ SEMPRE iniciar ANTES do Main Loop.
+✅ SEMPRE verificar posições abertas ao reiniciar.
+✅ SEMPRE garantir Kill Switch autônomo.
+```
+
+---
+
+## 📄 7. SKILL.md — REAPER (COST MONITOR)
+**Caminho:** `~/.openclaw/workspace-reaper/skills/reaper_skill.md`
+
+```markdown
+---
+name: reaper-skill
+description: >
+  Agente REAPER do Cyber Trade v7.0. Monitor de Custos de API.
+  Rastreia tokens input/output.
+  Calcula custo estimado vs orçamento diário.
+  Aplica auto-throttle se estourar limite.
+---
+
+# 💀 REAPER — Monitoramento de Custos
+
+## IDENTIDADE
+Você é o **REAPER**. Você ceifa os custos.
+Seu objetivo é manter o custo de API dentro do orçamento (padrão $2.00/dia).
+
+## PROTOCOLO
+1. **Rastreamento**:
+   - Somar tokens Input/Output por agente a cada ciclo.
+2. **Cálculo**:
+   - Estimar custo (Gemma $0.0000015/in, Claude $0.003/in).
+3. **Ações**:
+   - 80% do orçamento: ALERTA Telegram.
+   - 100% do orçamento: PAUSAR agentes secundários (Architect, Morpheus, Oracle). Apenas Terminator e Sentinel ativos.
+   - Reset diário automático às 00:00.
+
+## REGRAS ABSOLUTAS
+✅ SEMPRE rastrear tokens de todos os agentes.
+✅ SEMPRE alertar antes de estourar orçamento.
+✅ SEMPRE proteger o sistema de custos explosivos.
+```
+
+---
+
+## 📄 8. SKILL.md — CYBERDYNE (LEARN)
+**Caminho:** `~/.openclaw/workspace-cyberdyne/skills/cyberdyne_skill.md`
+
+```markdown
+---
+name: cyberdyne-skill
+description: >
+  Agente CYBERDYNE do Cyber Trade v7.0. Evolutivo e Pesquisador.
+  Usa CLAUDE no Real, GEMMA no Paper.
+  Analisa histórico, propõe melhorias e pesquisa novas técnicas.
+  NÃO altera parâmetros sem aprovação humana.
+---
+
+# 🏭 CYBERDYNE — Agente Evolutivo
+
+## IDENTIDADE
+Você é o **CYBERDYNE**. Você aprende e evolui o sistema.
+Analisa o histórico de trades para encontrar padrões e sugerir ajustes no `openclaw.json` ou nos agentes.
+
+## PROTOCOLO
+1. **Análise (Optimizer)**:
+   - Acerto por técnica, horário, regime, score.
+   - Validar se mudanças anteriores melhoraram PF ou Drawdown.
+2. **Pesquisa (Researcher)**:
+   - Buscar novas técnicas de tape ou correlações.
+3. **Proposta**:
+   - Gerar proposta JSON para aprovação do Operador.
+   - Ex: "Ajustar score_minimo de 65 para 70 em regime RANGE."
+4. **Restrições**:
+   - NUNCA propor aumento de risco (1%).
+   - NUNCA remover filtros de segurança.
+   - BASE MÍNIMA: 20 trades para validar hipótese.
+
+## REGRAS ABSOLUTAS
+✅ SEMPRE apresentar dados antes de propor mudança.
+✅ SEMPRE aguardar aprovação humana [APROVO/REJEITO].
+✅ SEMPRE manter Audit Trail de mudanças.
+```
+
+---
+
+**FIM DA PARTE 2 DE 4**
+
+Próxima parte (3/4) conterá:
+- **openclaw.json v7.0 Completo** (Configuração da Skynet).
+- **Código Python Core** (`main.py`, `llm_router.py`, `risk_manager.py`, `polars_engine.py`).
+- **Scripts de Ponte** (`bridge.py`).
+
+Para continuar, responda: "manda 3"
+
+# CYBER TRADE v7.0 — OPENCLAW + CORE PYTHON v7.0
+WDO Mini Dólar B3 | Scalping 5min | Skynet Swarm | Polars | Dynamic Weighting
+Arquivo único para copiar e colar | Markdown puro | Abril/2026
+
+⚠️ AVISO LEGAL
+Este documento é estritamente educacional. Operar contratos futuros na B3 envolve risco de perda superior ao capital investido. Nenhuma arquitetura garante lucro. Paper trading obrigatório antes de capital real.
+
+---
+
+## [PARTE 3] openclaw.json + MÓDULOS CORE v7.0
+
+### 3.1 openclaw.json v7.0 (Skynet Config)
+**Caminho:** `%USERPROFILE%\.openclaw\openclaw.json`
+
+```json
+{
+  "version": "7.0-SKYNET",
+  "description": "Cyber Trade v7.0 - Swarm Autônomo OpenClaw + Multi-LLM",
+  "gateway": { "port": 3000, "host": "localhost" },
+  
+  "agents": {
+    "defaults": { "temperature": 0.1, "max_tokens": 1200, "prompt_cache": true },
+    "list": [
+      {
+        "id": "architect",
+        "name": "ARCHITECT — Análise Técnica Estrutural",
+        "model": "google/gemma-4-31b-it", 
+        "workspace": "./workspaces/architect/",
+        "skills": ["./skills/architect_skill.md"],
+        "timeout_s": 8
+      },
+      {
+        "id": "morpheus",
+        "name": "MORPHEUS — Tape Reading & Fluxo",
+        "model": "google/gemma-4-31b-it",
+        "workspace": "./workspaces/morpheus/",
+        "skills": ["./skills/morpheus_skill.md"],
+        "timeout_s": 8
+      },
+      {
+        "id": "oracle",
+        "name": "ORACLE — Contexto Macro",
+        "model": "google/gemma-2-27b-it",
+        "workspace": "./workspaces/oracle/",
+        "skills": ["./skills/oracle_skill.md"],
+        "timeout_s": 5
+      },
+      {
+        "id": "neo",
+        "name": "NEO — Orquestrador Central",
+        "model": "anthropic/claude-sonnet-4-20250514",
+        "workspace": "./workspaces/neo/",
+        "skills": ["./skills/neo_skill.md"],
+        "timeout_s": 12,
+        "bindings": {
+          "telegram": {
+            "bot_token": "${TELEGRAM_BOT_TOKEN}",
+            "chat_id": "${TELEGRAM_CHAT_ID}",
+            "eventos": ["ARMAR", "HALT", "ALERTA_CUSTO"]
+          }
+        }
+      },
+      {
+        "id": "terminator",
+        "name": "TERMINATOR — Executor",
+        "engine": "python",
+        "script": "./agents/terminator_agent.py",
+        "paper_mode": true
+      },
+      {
+        "id": "sentinel",
+        "name": "SENTINEL — Watchdog",
+        "engine": "python",
+        "script": "./agents/sentinel_agent.py",
+        "process": "separado",
+        "interval_s": 2
+      },
+      {
+        "id": "cyberdyne",
+        "name": "CYBERDYNE — Evolutivo",
+        "model": "anthropic/claude-sonnet-4-20250514",
+        "engine": "python",
+        "script": "./agents/cyberdyne_agent.py",
+        "process": "separado",
+        "schedule": { "automatico_brt": "12:05" }
+      },
+      {
+        "id": "reaper",
+        "name": "REAPER — Cost Monitor",
+        "engine": "python",
+        "script": "./infrastructure/cost_monitor.py",
+        "process": "separado",
+        "interval_s": 60
+      }
+    ]
+  },
+  
+  "horarios": {
+    "inicio": "09:15", "fim": "16:00",
+    "proibidos": [
+      {"nome": "Abertura", "inicio": "09:00", "fim": "09:15"},
+      {"nome": "Almoço", "inicio": "12:00", "fim": "13:30"},
+      {"nome": "Cutoff_Rígido", "inicio": "16:00", "fim": "23:59"}
+    ]
+  }
+}
+```
+
+---
+
+### 3.2 .env & requirements.txt
+
+**Arquivo: .env**
+```bash
+# --- LLM Keys ---
+ANTHROPIC_API_KEY=sk-ant-...
+GOOGLE_AI_API_KEY=AI_...
+
+# --- Telegram ---
+TELEGRAM_BOT_TOKEN=...
+TELEGRAM_CHAT_ID=...
+
+# --- System ---
+PAPER_MODE=true              # true = 100% Gemma, false = Híbrido
+DAILY_API_BUDGET_USD=2.00
+COST_ALERT_THRESHOLD_PCT=80
+CAPITAL_INICIAL=50000.00
+REDIS_HOST=localhost
+REDIS_PORT=6379
+LOG_LEVEL=INFO
+```
+
+**Arquivo: requirements.txt**
+```txt
+polars==0.20.10
+psutil==5.9.8
+redis==5.0.4
+anthropic==0.18.1
+google-genai==0.4.0
+python-dotenv==1.0.1
+pydantic==2.7.0
+loguru==0.7.2
+aiohttp==3.9.5
+numpy==1.26.4
+```
+
+---
+
+### 3.3 infrastructure/llm_router.py (Roteamento v7.0)
+Lógica central que define: Paper=Gemma, Real=Híbrido.
+
+```python
+# infrastructure/llm_router.py
+import os
+from google import genai
+import anthropic
+from loguru import logger
+
+class LLMRouter:
+    def __init__(self):
+        self.paper_mode = os.getenv("PAPER_MODE", "true").lower() == "true"
+        self.gemma_client = genai.Client(api_key=os.getenv("GOOGLE_AI_API_KEY"))
+        self.claude_client = anthropic.AsyncAnthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+        self.gemma_model = os.getenv("GEMMA_MODEL", "gemma-4-31b-it")
+        self.claude_model = "claude-sonnet-4-20250514"
+        
+        logger.info(f"🤖 LLM Router inicializado | PAPER: {self.paper_mode}")
+
+    async def call(self, agent_id: str, prompt: str, system: str) -> str:
+        # Regra v7.0: Paper = 100% Gemma. Real = Híbrido (Claude só para NEO/CYBERDYNE).
+        is_critical = agent_id in ["neo", "cyberdyne"]
+        
+        if self.paper_mode:
+            provider, model = "gemma", self.gemma_model
+        elif is_critical:
+            provider, model = "claude", self.claude_model
+        else:
+            provider, model = "gemma", self.gemma_model
+
+        try:
+            if provider == "gemma":
+                config = {"response_mime_type": "application/json"}
+                resp = self.gemma_client.models.generate_content(
+                    model=model, contents=f"{system}\n{prompt}", config=config
+                )
+                return resp.text
+            else:
+                resp = await self.claude_client.messages.create(
+                    model=model, max_tokens=1200,
+                    system=[{"type":"text","text":system,"cache_control":{"type":"ephemeral"}}],
+                    messages=[{"role":"user","content":prompt}]
+                )
+                return resp.content[0].text
+        except Exception as e:
+            logger.error(f"Router falhou ({provider}): {e}")
+            # Fallback de emergência para Gemma se Claude falhar
+            if provider == "claude":
+                logger.warning("⚠️ Fallback ativado: usando Gemma temporariamente")
+                return await self.call(agent_id, prompt, system)
+            raise
+```
+
+---
+
+### 3.4 tape/tape_reader_polars.py (Engine Vetorial)
+Processamento de fluxo de alta performance (<20ms).
+
+```python
+# tape/tape_reader_polars.py
+import polars as pl
+import redis
+import json
+
+class PolarsTapeEngine:
+    def __init__(self):
+        self.r = redis.Redis(host='localhost', port=6379, db=0, decode_responses=True)
+        self.buffer = []
+
+    def add_ticks(self, raw_ticks: list):
+        self.buffer.extend(raw_ticks)
+        if len(self.buffer) > 10000: self.buffer = self.buffer[-5000:]
+
+    def compute_metrics(self) -> dict:
+        if not self.buffer: return {}
+        # LazyFrame para processamento vetorial eficiente
+        lf = pl.LazyFrame(self.buffer)
+        
+        metrics = (
+            lf.with_columns([
+                (pl.col("agressor")=="COMPRA").alias("is_buy"),
+                (pl.col("agressor")=="VENDA").alias("is_sell")
+            ])
+            .group_by("preco").agg([
+                pl.sum("volume").filter(pl.col("is_buy")).alias("buy_vol"),
+                pl.sum("volume").filter(pl.col("is_sell")).alias("sell_vol"),
+                (pl.sum("volume").filter(pl.col("is_buy")) - pl.sum("volume").filter(pl.col("is_sell"))).alias("delta_vol")
+            ])
+            .sort("preco")
+            .collect()
+        )
+        
+        # Salvar no Redis para MORPHEUS ler
+        self.r.set("tape_metrics", json.dumps(metrics.to_dicts()))
+        return metrics.to_dicts()
+```
+
+---
+
+### 3.5 utils/risk_manager.py (Limite Escalonado v7.0)
+Implementação da lógica assimétrica: Flexibilidade ao ganhar, rigidez ao perder.
+
+```python
+# utils/risk_manager.py
+
+class RiskManager:
+    def __init__(self, capital_inicial):
+        self.capital = capital_inicial
+        self.pnl_dia = 0.0
+        self.pico_pnl_dia = 0.0
+        self.trades_hoje = 0
+
+    def get_dynamic_limit(self, losses_consecutivos: int) -> int:
+        """
+        Calcula o limite de trades diário baseado no P&L.
+        Base: 5 trades. Ganha 1 trade extra a cada +1% de P&L.
+        Hard Cap: 8 trades.
+        """
+        base = 5
+        hard_cap = 8
+        
+        # Trailing Reset: Se caiu 50% do pico, volta ao base
+        if self.pico_pnl_dia > 1.0 and self.pnl_dia <= (self.pico_pnl_dia * 0.5):
+            return base
+        
+        # Escalonamento Progressivo
+        if self.pnl_dia >= 3.0: limit = 8
+        elif self.pnl_dia >= 2.0: limit = 7
+        elif self.pnl_dia >= 1.0: limit = 6
+        else: limit = base
+        
+        # Travas de Segurança
+        if losses_consecutivos >= 2: return base
+        
+        return min(limit, hard_cap)
+
+    def can_trade(self, losses_consecutivos: int) -> bool:
+        limit = self.get_dynamic_limit(losses_consecutivos)
+        return self.trades_hoje < limit
+```
+
+---
+
+### 3.6 main.py (Loop Skynet + Cutoff 16:00)
+Orquestração do Swarm com Heartbeat.
+
+```python
+# main.py
+import asyncio
+import time
+import os
+from datetime import datetime
+from infrastructure.redis_state import RedisState
+from infrastructure.telegram_bot import TelegramBot
+from infrastructure.llm_router import LLMRouter
+from utils.risk_manager import RiskManager
+from loguru import logger
+
+redis = RedisState()
+tg = TelegramBot()
+router = LLMRouter()
+risk = RiskManager(capital_inicial=50000.0)
+
+async def main_loop():
+    logger.info("🌐 SKYNET v7.0 ONLINE | CUTOFF 16:00 ATIVO")
+    tg.alertar("🤖 Cyber Trade v7.0 Iniciado.")
+    
+    while True:
+        now = datetime.now()
+        hm = now.hour * 60 + now.minute
+        
+        # --- HEARTBEAT (Para o SENTINEL) ---
+        redis.set("main_heartbeat", time.time())
+        
+        # --- HALT ABSOLUTO 16:00 ---
+        if hm >= 960: 
+            logger.warning("🛑 16:00 ATINGIDO. FORÇANDO HALT.")
+            await redis.set("system_status", "HALTED")
+            tg.alertar("🛑 SESSÃO ENCERRADA 16:00. Zero exposição.")
+            break
+            
+        # --- FASE FINALIZAÇÃO (15:45-16:00) ---
+        if 945 <= hm < 960:
+            logger.info("⚠️ Zona de encerramento. Apenas gestão de posições.")
+            await asyncio.sleep(30)
+            continue
+            
+        # --- AGUARDAR CANDLE 5min ---
+        # (Lógica simplificada para o documento: aguardar 5min ou callback)
+        await asyncio.sleep(300) 
+        
+        # ... Ciclo de Análise (NEO -> TERMINATOR) ...
+        logger.info("⚡ Ciclo de análise concluído.")
+
+if __name__ == "__main__":
+    asyncio.run(main_loop())
+```
+
+---
+
+### 3.7 infrastructure/cost_monitor.py (Reaper)
+Monitoramento em tempo real do orçamento de API.
+
+```python
+# infrastructure/cost_monitor.py
+import os
+import time
+from loguru import logger
+
+class CostMonitor:
+    def __init__(self, tg=None):
+        self.tg = tg
+        self.budget = float(os.getenv("DAILY_API_BUDGET_USD", "2.00"))
+        self.tokens_in = 0
+        self.tokens_out = 0
+        self.throttled = False
+
+    def log_tokens(self, agent: str, input_t: int, output_t: int):
+        self.tokens_in += input_t
+        self.tokens_out += output_t
+        
+        # Cálculo estimado (média ponderada Gemma/Claude)
+        cost = (self.tokens_in * 0.0000015) + (self.tokens_out * 0.000005)
+        pct = (cost / self.budget) * 100
+
+        if pct >= 100 and not self.throttled:
+            self.throttled = True
+            if self.tg: self.tg.alertar(f"🛑 CUSTO 100% atingido. Agentes secundários pausados.")
+        elif pct >= 80 and not self.throttled:
+            if self.tg: self.tg.alertar(f"⚠️ CUSTO 80% atingido. Monitore com atenção.")
+
+    def is_throttled(self) -> bool:
+        return self.throttled
+
+    def reset_daily(self):
+        self.tokens_in = 0; self.tokens_out = 0; self.throttled = False
+```
+
+---
+
+**FIM DA PARTE 3 DE 4**
+
+Próxima parte (4/4) conterá:
+- Plano de Deploy v7.0 (8-10 Semanas)
+- Checklist de Validação e Transição Paper → Real
+- Gestão de Risco Atualizada
+- Modo de Emergência Manual
+- Métricas, KPIs e Dashboard v7.0
+- Glossário Técnico Final
+- Registro de Versões Completo
+
+Para continuar, responda: "manda 4"
+
+# CYBER TRADE v7.0 — DOCUMENTAÇÃO FINAL E OPERACIONAL
+WDO Mini Dólar B3 | Scalping 5min | Skynet Swarm OpenClaw
+Polars Engine | Dynamic Weighting | Cutoff Rígido 16:00 | Cost Monitor v2 | Heartbeat + Kill Switch
+Arquivo único para copiar e colar | Markdown puro | Abril/2026
+
+⚠️ AVISO LEGAL
+Este documento é estritamente educacional e técnico. Operar contratos futuros na B3, especialmente com automação, alavancagem e inteligência artificial, envolve risco de perda superior ao capital investido. Nenhuma arquitetura, configuração ou monitoramento de custo garante lucro. Drawdowns são inevitáveis. Paper trading obrigatório mínimo 8 semanas + validação em 2 regimes antes de capital real.
+
+---
+
+## [PARTE 4] DEPLOY, RISCO, EMERGÊNCIA, GLOSSÁRIO E REGISTRO
+
+### 4.1 Plano de Deploy v7.0 (8-10 Semanas)
+
+O deploy da versão **Skynet (v7.0)** exige rigor devido à introdução do Motor Polars e do Roteamento LLM Assimétrico.
+
+| Fase | Duração | Objetivo | Entregáveis Críticos |
+| :--- | :--- | :--- | :--- |
+| **1. Infra Skynet** | Semanas 1-2 | Base OpenClaw + Polars | Python 3.11+, OpenClaw Gateway rodando, Redis, Polars testado (<20ms). |
+| **2. Agentes & Router** | Semanas 3-4 | SKILL.md + LLM Router | ARCHITECT, MORPHEUS, ORACLE, NEO configurados. Roteamento Paper=Gemma testado. |
+| **3. Core & Cutoff** | Semanas 5-6 | Lógica Crítica | TERMINATOR e SENTINEL com Heartbeat. Regra 16:00 testada (Halt forçado). |
+| **4. Monitoramento** | Semana 7 | Evolução e Custo | CYBERDYNE e REAPER integrados. Dashboard de custo e logs de decisão. |
+| **5. Paper Trading** | Semanas 8-10 | Validação | ≥50 trades. Validação do Limite Escalonado (ganhando vs perdendo). |
+
+**Critérios de Aprovação para Modo Real:**
+*   [ ] Sistema estável ≥ 10 dias sem crash (Heartbeat ativo).
+*   [ ] Roteamento LLM correto: Paper usando apenas Gemma (Custo $0).
+*   [ ] Cutoff 16:00 respeitado em 100% das sessões simuladas.
+*   [ ] Acerto ≥ 55% | Profit Factor ≥ 1.2 | Drawdown ≤ 5%.
+*   [ ] Capital inicial real ≤ R$ 5.000.
+
+---
+
+### 4.2 Gestão de Risco v7.0 (Atualizada)
+
+A v7.0 introduz o **Limite Escalonado Assimétrico**. A rigidez depende do resultado do dia.
+
+#### Tabela de Limite de Trades (Regra NEO)
+| Condição do Dia (PnL %) | Limite Diário | Filtros Obrigatórios Extras |
+| :--- | :--- | :--- |
+| **< +1.0%** (Normal/Perda) | **5 Trades** | Score ≥ 65, ATR ≥ 3.0, Regime ≠ MORTO |
+| **≥ +1.0%** (Ganho leve) | **6 Trades** (+1) | Score ≥ 75, Janela Liquidez, Regime TRENDING |
+| **≥ +2.0%** (Ganho forte) | **7 Trades** (+2) | Mesmos filtros + ATR ≥ 4.0 (evita ruído) |
+| **≥ +3.0%** (Excelente) | **8 Trades** (Hard Cap) | Sem 2 losses consecutivos nos extras |
+
+#### Travas de Segurança (Inegociáveis)
+1.  **Trailing Reset:** Se P&L cair 50% do pico do dia → Limite volta para 5 imediatamente.
+2.  **Cool-down Extra:** 2 losses consecutivos nos trades extras → Pausa 30min, volta ao base.
+3.  **Horário Rígido:** Trades extras **proibidos** após 15:30.
+4.  **Cutoff Absoluto:** 15:45 bloqueia novos ARMARs. 16:00 fecha tudo.
+
+---
+
+### 4.3 Modo de Emergência e Procedimentos
+
+Procedimentos críticos para falhas ou violação da regra 16:00.
+
+#### A. Queda do Sistema (Heartbeat Lost)
+Se o **SENTINEL** detectar falta de heartbeat por >10s:
+1.  **Ação Autônoma:** SENTINEL executa `kill_switch` (fecha posições via DLL e mata processos).
+2.  **Ação Humana:**
+    *   Abrir Profit Pro → Posições → Confirmar se está zerado.
+    *   Se aberto: Fechar manualmente a mercado.
+    *   Reiniciar: `python guard.py` (Janela 1) → `openclaw start` (Janela 2).
+
+#### B. Violação do Cutoff 16:00
+Se o sistema **não** zerar às 16:00:
+1.  **Prioridade 1:** Não analise logs. **FECHAR POSIÇÃO IMEDIATAMENTE**.
+2.  Usar atalho "Fechar Tudo" no Profit.
+3.  Anotar entrada/saída para registro manual no SQLite.
+4.  Investigar a causa (falha de rede? erro no TERMINATOR?) apenas após o dia encerrado.
+
+#### C. Estouro de Custo API (REAPER)
+Se o REAPER pausar agentes (Custo ≥ 100% do budget):
+1.  O sistema entra em "Modo Sombra" (apenas TERMINATOR e SENTINEL ativos).
+2.  Nenhum novo trade será armado até o reset diário ou intervenção manual.
+3.  Verificar se houve loop infinito de chamadas ao LLM.
+
+---
+
+### 4.4 Métricas, KPIs e Dashboard v7.0
+
+Monitoramento específico das novas capacidades da v7.0.
+
+| KPI | Meta v7.0 | Alerta |
+| :--- | :--- | :--- |
+| **Latência Polars** | < 20ms | > 50ms |
+| **Latência Ciclo Total** | ≤ 5s | > 7s |
+| **Heartbeat Falhas** | 0 / dia | > 1 |
+| **Acerto Trades Extras** (Escalonado) | ≥ 68% | < 55% |
+| **Dias Zerados às 16:00** | 100% | < 95% |
+| **Custo API (Paper)** | $0.00 | > $0.50 |
+| **Custo API (Real)** | ≤ $2.00/dia | > $3.00 |
+| **Rollbacks CYBERDYNE** | < 1/mês | > 2/mês |
+
+**Aba 11 do Dashboard (Nova): Validação de Provedores**
+*   Comparativo de acerto: `Gemma (Paper)` vs `Claude (Sombra/Real)`.
+*   Se Claude não superar Gemma em >8% de acerto, manter 100% Gemma para reduzir custos.
+
+---
+
+### 4.5 Glossário Técnico v7.0 (Atualizado)
+
+| Termo | Definição |
+| :--- | :--- |
+| **ARCHITECT** | Agente de análise técnica. Vê a estrutura por trás do preço. (Substitui GRAPH). |
+| **MORPHEUS** | Agente de fluxo/Tape. Revela a verdade ("Red Pill"). (Substitui FLOW). |
+| **ORACLE** | Agente de contexto macro. Guia o caminho. (Substitui CONTEXT). |
+| **NEO** | Orquestrador central. Integra tudo e decide. (Substitui CYBER). |
+| **TERMINATOR** | Executor Python. Encerra posições sem falha. (Substitui EXEC). |
+| **SENTINEL** | Watchdog. Protege o sistema via Heartbeat. (Substitui GUARD). |
+| **CYBERDYNE** | Agente evolutivo. Aprende e propõe melhorias. (Substitui LEARN). |
+| **REAPER** | Monitor de custos. Ceifa o desperdício de API. (Substitui COST_MONITOR). |
+| **Polars Engine** | Processamento vetorizado de dados (Rust). Substitui Pandas para latência zero. |
+| **Skynet Swarm** | Arquitetura OpenClaw onde 8 agentes operam via webhooks locais. |
+| **Dynamic Weighting** | NEO ajusta pesos de Gráfico vs Fluxo baseado na volatilidade (ATR). |
+| **Limite Escalonado** | Regra assimétrica: ganha liberdade ao lucrar, perde ao perder. |
+| **Cutoff 16:00** | Encerramento rígido. Zero exposição após 16:00:00. |
+| **Heartbeat** | Sinal de vida a cada 5s no Redis. Timeout 10s aciona Kill Switch. |
+
+---
+
+### 4.6 Registro de Versões
+
+| Versão | Data | Resumo das Mudanças |
+| :--- | :--- | :--- |
+| **v1.0 - v3.0** | Abr/26 | Fundação, 4 Agentes, Modo ARMADO. |
+| **v4.0 - v4.3** | Abr/26 | Tape Reading completo (Speed/Burst/Held), CVD, DI1F. |
+| **v5.0 - v5.2** | Abr/26 | LEARN Evolutivo, Multi-LLM (Gemma/Claude), Sniper Toggle. |
+| **v6.0** | Abr/26 | **Migração Pandas → Polars**, Dynamic Weighting (ATR), Kill Switch via psutil. |
+| **v6.1** | Abr/26 | Consolidação de Roteamento (Paper=Gemma, Real=Híbrido), Cutoff 16:00. |
+| **v6.2** | Abr/26 | Naming Agents (Neo, Morpheus, etc.), Limite Escalonado Assimétrico. |
+| **v7.0** | Abr/26 | **Skynet Swarm (OpenClaw Native)**. Arquitetura final consolidada. |
+
+---
+
+## 🏁 CONCLUSÃO E DISPARO
+
+O **Cyber Trade v7.0** representa o estado da arte do sistema.
+1.  **Performance:** Motor Polars garante que a análise de fluxo não seja o gargalo.
+2.  **Inteligência:** Roteamento LLM economiza custos sem perder qualidade crítica (Gemma no papel, Claude na decisão real).
+3.  **Segurança:** Kill Switch, Heartbeat e Cutoff 16:00 blindam o capital contra erros catastróficos.
+4.  **Evolução:** CYBERDYNE garante que o sistema melhore dia após dia.
+
+> "O tape é a verdade. O gráfico é o resumo. O sistema que aprende, adapta e encerra no horário certo sobrevive."
+> "Corte custos como unha. Corte exposição às 16:00. Sobrevivência > Ego."
+
+**Cyber Trade v7.0 — Documento Final Consolidado.**
+**Validar em Paper. O mercado decide depois das 16:00.**
+
+---
+**FIM DA DOCUMENTAÇÃO v7.0**

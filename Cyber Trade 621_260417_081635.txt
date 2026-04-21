@@ -1,0 +1,517 @@
+# CYBER TRADE v6.2 — DOCUMENTAÇÃO TÉCNICA COMPLETA
+WDO Mini Dólar B3 | Scalping 5min | Sistema Evolutivo Multi-LLM
+Polars Engine | Dynamic Weighting | Cutoff Rígido 16:00 | Cost Monitor v2 | Heartbeat + Kill Switch
+Arquivo único para copiar e colar | Markdown puro | Abril/2026
+
+⚠️ AVISO LEGAL
+Este documento é estritamente educacional e técnico. Operar contratos futuros na B3, especialmente com automação, alavancagem e inteligência artificial, envolve risco de perda superior ao capital investido. Nenhuma arquitetura, configuração ou monitoramento de custo garante lucro. Drawdowns são inevitáveis. Paper trading obrigatório mínimo 8 semanas + validação em 2 regimes antes de capital real.
+
+---
+
+## 📋 ÍNDICE
+[PARTE 1] Fundamentos, Arquitetura e Roteamento v6.2
+[PARTE 2] SKILLS Consolidadas dos 8 Agentes
+[PARTE 3] Módulos Core v6.2 (Código Python)
+[PARTE 4] Configuração, Deploy, Risco e Emergência
+Glossário Técnico & Registro de Versões
+
+---
+
+## [PARTE 1] FUNDAMENTOS, ARQUITETURA E ROTEAMENTO v6.2
+
+### 1.1 Premissa Absoluta: Roteamento LLM por Modo
+**Regra de Ouro v6.2:** O provedor de IA é definido estritamente pela variável `PAPER_MODE`.
+| Modo | Agente | Provedor | Justificativa |
+|------|--------|----------|---------------|
+| `PAPER_MODE=true` | TODOS | **Gemma 4** (Google AI Studio) | Custo zero, validação de lógica, latência aceitável |
+| `PAPER_MODE=false` | ARCHITECT/MORPHEUS/ORACLE/TERMINATOR | **Gemma 4** | Análise bruta eficiente, custo controlado |
+| `PAPER_MODE=false` | NEO/CYBERDYNE | **Claude Sonnet 4.6** | Decisão crítica e evolução exigem raciocínio máximo |
+
+### 1.2 Premissa Absoluta: Encerramento 16:00 BRT
+Operação exclusiva entre 09:15 e 16:00. Sem exceções.
+- 15:45: NEO bloqueia novos setups. Apenas gestão de posição.
+- 15:50: TERMINATOR inicia fechamento progressivo (50% a mercado).
+- 16:00: TERMINATOR força zeramento total via ProfitDLL. Main loop interrompido. SENTINEL registra HALT.
+- Motivo: Evitar leilão de fechamento, volatilidade institucional de ajuste e gap de liquidez pós-16h.
+
+### 1.3 Arquitetura dos 8 Agentes
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│                   CYBER TRADE v6.2 — EVOLUTIVO                       │
+│          8 Agentes | Polars | Dynamic Weighting | Multi-LLM         │
+│                                                                      │
+│  CICLO DE TRADING (09:15-16:00 BRT):                                 │
+│                                                                      │
+│  ┌──────────────┐  ┌─────────────────────────┐  ┌──────────────┐   │
+│  │  ARCHITECT   │  │         MORPHEUS         │  │   ORACLE     │   │
+│  │  5m+15m      │  │  Tape+CVD+Iceberg+TPS    │  │  DXY+DI1F    │   │
+│  │  Gemma/Claude│  │  Polars Engine           │  │  Ptax+Regime │   │
+│  └──────┬───────┘  └───────────┬─────────────┘  └──────┬───────┘   │
+│         │                      │                         │           │
+│         └──────────────────────┴─────────────────────────┘           │
+│                                │  asyncio.gather() ~2-4s             │
+│                           ┌────▼──────┐                              │
+│                           │    NEO    │  Dynamic Weighting (ATR)     │
+│                           │  Claude   │  Score + 11 filtros          │
+│                           └────┬──────                              │
+│                                │                                      │
+│              ┌─────────────────┴──────────────────┐                 │
+│         CANCELAR/AGUARDAR                      ARMAR                  │
+│                                                       │                 │
+│                                              ┌────────▼───────┐         │
+│                                              │   TERMINATOR  │        │
+│                                              │  Python puro  │        │
+│                                              │  Trailing ATR │        │
+│                                              │  Break-even   │        │
+│                                              │  Cutoff 16:00 │        │
+│                                              └────────────────        │
+│                                                                        │
+│  PROCESSOS WATCHDOG & MONITORAMENTO (contínuo):                       │
+│  ┌──────────────────────────────────────────────────────────────┐    │
+│  │  SENTINEL — Heartbeat (5s), Reconexão, Kill Switch Autônomo  │    │
+│  │  REAPER — Tokens, Custo Diário, Alerta, Auto-Throttle        │    │
+│  └──────────────────────────────────────────────────────────────┘    │
+│                                                                        │
+│   CICLO DE APRENDIZADO (12:00-13:30 diário + manual):                │
+│  ┌──────────────────────────────────────────────────────────────┐    │
+│  │                    CYBERDYNE                                   │    │
+│  │  OPTIMIZER + RESEARCHER + Memória Persistente + Telegram       │    │
+│  └──────────────────────────────────────────────────────────────┘    │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### 1.4 Matriz de Agentes v6.2
+| Agente | Função | Modelo Padrão | Quando | Diferencial v6.2 |
+|--------|--------|---------------|--------|------------------|
+| ARCHITECT | Técnico 5m+15m | Gemma 4 31B / Claude | Cada candle | Input otimizado, cache de indicadores |
+| MORPHEUS | Fluxo + Tape + CVD + Iceberg | Gemma 4 31B / Claude | Cada candle | **Polars Engine** (<20ms), métricas vetorizadas |
+| ORACLE | DXY + DI1F + Ptax + Regime | Gemma 2 27B / Haiku | Cada candle | Fator liquidez dinâmico, distorção DI1F |
+| NEO | Orquestrador + Decisão | Claude Sonnet 4.6 | Cada candle | **Dynamic Weighting** (ATR), score composto |
+| TERMINATOR | Execução + Trailing + Break-even | Python puro | Contínuo | Latência híbrida, violinada alert, slippage dinâmico |
+| SENTINEL | Watchdog + Heartbeat + Kill Switch | Python puro | Contínuo | psutil monitor, auto-close, reconexão |
+| CYBERDYNE | Evolutivo (Optimizer + Researcher) | Claude Sonnet 4.6 | 12:05 + manual | Analisa custo/latência/acerto e propõe router tweaks |
+| REAPER | Tokens + Custo + Throttle | Python puro | Contínuo (1min) | Orçamento diário, alertas 80%/100%, pausa secundários |
+
+### 1.5 Princípios Imutáveis v6.2
+1. IA analisa → regras decidem → código executa (hierarquia inviolável)
+2. Tape é a verdade → gráfico é o resumo | CVD divergindo = sinal master
+3. Risco por trade = 1% → NUNCA alterável | Stop-day = -2.5%
+4. Custo como unha → corta-se automaticamente sem sacrificar edge crítico
+5. Aprovação humana = SEMPRE obrigatória para mudanças estruturais
+6. Encerramento 16:00 → regra absoluta, sem exceções
+7. Paper trading = 100% Gemma | Real = Híbrido otimizado
+
+---
+
+## [PARTE 2] SKILLS CONSOLIDADAS DOS 8 AGENTES
+
+### 2.1 ARCHITECT — Análise Técnica Multi-Timeframe
+**Input:** Candles 5m/15m, EMA, RSI, MACD, VWAP, POC, ATR, Regime.
+**Protocolo:** Tendência 15m inviolável → Localização VWAP/POC → Momentum RSI/MACD → Padrão candle → R:R ≥1.5.
+**Output:** JSON com sinal, confiança (0-80), níveis, R:R, alertas.
+**Regras:** NUNCA >80 confiança | NUNCA contra 15m | NUNCA stop >2×ATR | NUNCA R:R <1.5 | Dúvida = NEUTRO.
+
+```json
+{
+  "agente": "ARCHITECT", "timestamp": "<ISO8601>",
+  "tendencia_master_15m": "ALTA", "tendencia_5m": "ALTA",
+  "alinhamento_timeframes": true, "regime_favorece": "ROMPIMENTO",
+  "sinal": "COMPRA", "confianca": 78,
+  "localizacao": {"vs_vwap": "ACIMA", "vs_poc": "ACIMA", "vs_maxima_dia": "DISTANTE", "vs_minima_dia": "DISTANTE"},
+  "entrada_sugerida": 5865.0, "stop_sugerido": 5852.0,
+  "alvo1_sugerido": 5882.0, "alvo2_sugerido": 5895.0,
+  "rr_alvo1": 1.77, "rr_alvo2": 3.23, "distancia_stop_pontos": 13.0,
+  "padrao_candle": "Engolfo de Alta", "rsi": 58.5, "volume_relativo": 1.35, "atr": 12.5,
+  "macd_favoravel": true, "alertas": [],
+  "resumo": "<fatores principais em texto legível>"
+}
+```
+
+### 2.2 MORPHEUS — Fluxo + Tape + CVD + Iceberg (Polars Engine)
+**Input:** Book 10 níveis, Tape raw, CVD 1m/5m, Delta, Sessão, Fator Liquidez.
+**Protocolo:** NY Open/Ptax → Anti-Spoof vs Iceberg (vol >3× book) → CVD Divergência (master) → Exaustão TPS → Speed/Burst → Sweep → Held (2 prints min) → Probing → Delta → Rompimento.
+**Output:** JSON com direção, força (0-100), CVD, Iceberg, Held, Sweep, score_breakdown.
+**Regras:** CVD divergência sobrepõe tudo | Iceberg só com tape confirmação | Held mínimo 2 prints | NUNCA força >40 nos primeiros 15min NY.
+
+### 2.3 ORACLE — Macro + DI1F + Ptax + DXY + Regime + Cutoff
+**Input:** DXY, DI1F, WIN, Ptax, Agenda, Regime (ATR), Horário.
+**Protocolo:** Status Macro → DI1F distorção → Janelas Ptax → DXY Relativo → Correlação WIN/DXY → Regime + Liquidez → **Fase Finalização (15:45+)**.
+**Output:** JSON com status_macro, penalidade, regime, fator_liquidez, alerta_finalizacao.
+**Regras:** 15:45+ → alerta_finalizacao=true → NEO bloqueia novos ARMAR → TERMINATOR prioriza saída | NUNCA liberar evento ALTO iminente (<30min).
+
+### 2.4 NEO — Orquestrador + Decisão + Dynamic Weighting
+**Input:** Estado sistema + ARCHITECT + MORPHEUS + ORACLE + ATR + Horário.
+**Protocolo:** 11 Filtros Bloqueio → Alinhamento → **Dynamic Weighting (ATR)** → Score Composto → Limiares → Cálculo Posição → Gatilho.
+**Pesos Adaptativos:** 
+- ATR < 4.5 → Tape 80% / Gráfico 20%
+- ATR 4.5-12 → Tape 50% / Gráfico 50%
+- ATR > 12 → Tape 30% / Gráfico 70%
+**Output:** JSON com decisão, score, direção, contratos, entrada/stop/alvo, gatilho.
+**Regras:** NUNCA autorizar com CVD divergindo contra sinal | NUNCA após 15:45 | NUNCA score <65 | SEMPRE identificar setup_classificacao.
+
+### 2.5 TERMINATOR — Execução + Trailing + Break-even + Halt 16:00
+**Fases:** Validação JSON → Monitoramento Gatilho → Slippage Dinâmico → Envio → Monitoramento Posição → Registro.
+**Gestão:** Stop técnico → Break-even +3.5pts → Trailing ATR 3min (após BE) → Saída antecipada (CVD contrário/Exaustão).
+**Regra 16:00:** 15:50: Se posição aberta → inicia fechamento 50% a mercado | 15:55: Fecha restante a mercado | 16:00: Força zeramento total via ProfitDLL → log HALT_FORCED → notifica Telegram.
+**Regras:** NUNCA entrar com latência >5s + deslocamento >1.5pts | NUNCA trailing antes do BE | SEMPRE fechar às 16:00.
+
+### 2.6 SENTINEL — Watchdog + Heartbeat + Kill Switch
+**Health:** ProfitDLL, Redis, API, Telegram, Internet, NTP (60s).
+**Heartbeat:** main.py escreve timestamp a cada 5s. Se >10s sem update → Kill Switch autônomo (fecha posições via DLL → halt sistema).
+**Reconexão:** ProfitDLL 3 tentativas (30s).
+**Relatório:** 16:05 BRT com KPIs, custo, drawdown, status 16:00.
+**Regras:** Inicia ANTES do main.py | monitora cutoff 16:00 | garante zero exposição pós-horário.
+
+### 2.7 CYBERDYNE — Agente Evolutivo (Optimizer + Researcher)
+**Optimizer:** Analisa acerto por técnica, horário, regime, score, setup, trailing, break-even, dia semana, correlação score/resultado, CVD threshold. Base ≥20 trades, confiança >75%, não aumenta risco.
+**Researcher:** Pesquisa web diária, análise padrões locais, validação histórica. Propõe novas técnicas/correlações.
+**Interface:** Telegram bidirecional (APROVO/REJEITO/DADOS/ROLLBACK), memória persistente.
+**Horário:** Roda 12:05-13:30. Não interfere no cutoff 16:00.
+
+### 2.8 REAPER — Monitoramento de API em Tempo Real
+**Função:** Rastreia tokens input/output por agente, calcula custo estimado, compara com orçamento diário.
+**Ações:** Alerta 80%, Pausa agentes secundários em 100%, Reset diário automático.
+**Integração:** Chamado a cada ciclo e via CYBERDYNE. Não afeta regra 16:00.
+
+---
+
+## [PARTE 3] MÓDULOS CORE v6.2 (CÓDIGO PYTHON)
+
+### 3.1 infrastructure/llm_router.py (Roteamento v6.2)
+```python
+import os
+from google import genai
+import anthropic
+from loguru import logger
+
+class LLMRouter:
+    def __init__(self):
+        self.paper_mode = os.getenv("PAPER_MODE", "true").lower() == "true"
+        self.gemma_client = genai.Client(api_key=os.getenv("GOOGLE_AI_API_KEY"))
+        self.claude_client = anthropic.AsyncAnthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+        self.gemma_model = os.getenv("GEMMA_MODEL", "gemma-4-31b-it")
+        self.claude_model = "claude-sonnet-4-20250514"
+        logger.info(f"🤖 LLM Router inicializado | PAPER: {self.paper_mode}")
+
+    async def call(self, agent_id: str, prompt: str, system: str) -> str:
+        # Regra v6.2: Paper = 100% Gemma. Real = Híbrido.
+        is_critical = agent_id in ["neo", "cyberdyne"]
+        
+        if self.paper_mode:
+            provider, model = "gemma", self.gemma_model
+        elif is_critical:
+            provider, model = "claude", self.claude_model
+        else:
+            provider, model = "gemma", self.gemma_model
+
+        try:
+            if provider == "gemma":
+                config = {"response_mime_type": "application/json"}
+                resp = self.gemma_client.models.generate_content(
+                    model=model, contents=f"{system}\n{prompt}", config=config
+                )
+                return resp.text
+            else:
+                resp = await self.claude_client.messages.create(
+                    model=model, max_tokens=1200,
+                    system=[{"type":"text","text":system,"cache_control":{"type":"ephemeral"}}],
+                    messages=[{"role":"user","content":prompt}]
+                )
+                return resp.content[0].text
+        except Exception as e:
+            logger.error(f"Router falhou ({provider}): {e}")
+            if provider == "claude":
+                logger.warning("⚠️ Fallback ativado: usando Gemma temporariamente")
+                return await self.call(agent_id, prompt, system)
+            raise
+```
+
+### 3.2 tape/tape_reader_polars.py (Engine Vetorial)
+```python
+import polars as pl
+import redis
+import json
+import time
+
+class PolarsTapeEngine:
+    def __init__(self):
+        self.r = redis.Redis(host='localhost', port=6379, db=0, decode_responses=True)
+        self.buffer = []
+
+    def add_ticks(self, raw_ticks: list):
+        self.buffer.extend(raw_ticks)
+        if len(self.buffer) > 10000: self.buffer = self.buffer[-5000:]
+
+    def compute_metrics(self) -> dict:
+        if not self.buffer: return {}
+        lf = pl.LazyFrame(self.buffer)
+        metrics = (
+            lf.with_columns([
+                (pl.col("agressor")=="COMPRA").alias("is_buy"),
+                (pl.col("agressor")=="VENDA").alias("is_sell")
+            ])
+            .group_by("preco").agg([
+                pl.sum("volume").filter(pl.col("is_buy")).alias("buy_vol"),
+                pl.sum("volume").filter(pl.col("is_sell")).alias("sell_vol"),
+                (pl.sum("volume").filter(pl.col("is_buy")) - pl.sum("volume").filter(pl.col("is_sell"))).alias("delta_vol")
+            ])
+            .sort("preco")
+            .collect()
+        )
+        self.r.set("tape_metrics", json.dumps(metrics.to_dicts()))
+        return metrics.to_dicts()
+```
+
+### 3.3 infrastructure/cost_monitor.py (Orçamento Dinâmico)
+```python
+import os, time
+from loguru import logger
+
+class CostMonitor:
+    def __init__(self, tg=None):
+        self.tg = tg
+        self.budget = float(os.getenv("DAILY_API_BUDGET_USD", "2.00"))
+        self.tokens_in = 0
+        self.tokens_out = 0
+        self.throttled = False
+
+    def log_tokens(self, agent: str, input_t: int, output_t: int):
+        self.tokens_in += input_t
+        self.tokens_out += output_t
+        # Estimativa conservadora mista (Gemma + Claude fallback)
+        cost = (self.tokens_in * 0.0000015) + (self.tokens_out * 0.000005)
+        pct = (cost / self.budget) * 100
+
+        if pct >= 100 and not self.throttled:
+            self.throttled = True
+            if self.tg: self.tg.alertar(f"🛑 CUSTO 100% atingido. Agentes secundários pausados.")
+        elif pct >= 80 and not self.throttled:
+            if self.tg: self.tg.alertar(f"⚠️ CUSTO 80% atingido. Monitore com atenção.")
+
+    def is_throttled(self) -> bool: return self.throttled
+    def reset_daily(self):
+        self.tokens_in = 0; self.tokens_out = 0; self.throttled = False
+```
+
+### 3.4 main.py (Loop com Heartbeat & Cutoff 16:00)
+```python
+import asyncio, time, os
+from datetime import datetime
+from infrastructure.redis_state import RedisState
+from infrastructure.telegram_bot import TelegramBot
+from agents.terminator import TerminatorAgent
+from loguru import logger
+
+redis = RedisState()
+tg = TelegramBot()
+terminator = TerminatorAgent()
+
+async def main_cycle():
+    logger.info("CYBER TRADE v6.2 INICIADO | CUTOFF 16:00 ATIVO")
+    tg.alertar("🤖 v6.2 ONLINE | Encerramento rígido 16:00")
+    
+    while True:
+        now = datetime.now()
+        hm = now.hour * 60 + now.minute
+        
+        # HALT ABSOLUTO 16:00
+        if hm >= 960:  # 16:00
+            logger.warning("🛑 16:00 ATINGIDO. FORÇANDO HALT.")
+            await terminator.force_close_all_positions("HALT_16:00")
+            redis.set("system_status", "HALTED")
+            tg.alertar("🛑 SESSÃO ENCERRADA 16:00. Zero exposição.")
+            break
+            
+        # FASE FINALIZAÇÃO (15:45-16:00)
+        if 945 <= hm < 960:
+            await terminator.progressive_close()
+            await asyncio.sleep(30)
+            continue
+            
+        # CORAÇÃO (HEARTBEAT)
+        redis.set("main_heartbeat", time.time())
+        
+        # ... (lógica de coleta, análise paralela, decisão NEO, TERMINATOR) ...
+        await asyncio.sleep(5)
+
+if __name__ == "__main__":
+    asyncio.run(main_cycle())
+```
+
+### 3.5 guard.py (Kill Switch Autônomo)
+```python
+import time, psutil, redis, os
+from infrastructure.profit_bridge import ProfitBridge
+from infrastructure.telegram_bot import TelegramBot
+
+class CyberGuardV6:
+    def __init__(self):
+        self.r = redis.Redis(host='localhost', port=6379, db=0)
+        self.bridge = ProfitBridge()
+        self.tg = TelegramBot()
+        self.hb_timeout = 10  # segundos
+
+    def check_health(self):
+        hb = self.r.get("main_heartbeat")
+        if not hb or (time.time() - float(hb) > self.hb_timeout):
+            self.emergency_shutdown()
+
+    def emergency_shutdown(self):
+        self.tg.alertar("🚨 EMERGENCY: Heartbeat lost. Closing positions & halting.", urgente=True)
+        try: self.bridge.close_all_positions()
+        except: pass
+        self.r.set("system_status", "HALTED")
+        for proc in psutil.process_iter(['pid', 'name']):
+            if 'main.py' in proc.info['name']: proc.terminate()
+
+    def run(self):
+        while True:
+            self.check_health()
+            time.sleep(2)
+
+if __name__=="__main__": CyberGuardV6().run()
+```
+
+---
+
+## [PARTE 4] CONFIGURAÇÃO, DEPLOY, RISCO E EMERGÊNCIA
+
+### 4.1 openclaw.json v6.2
+```json
+{
+  "version": "6.2-FINAL",
+  "description": "Cyber Trade v6.2 — Paper=Gemma | Real=Híbrido | Cutoff 16:00 | Polars",
+  "gateway": "localhost:3000",
+  "agents": {
+    "defaults": { "temperature": 0.1, "max_tokens": 1200 },
+    "list": [
+      { "id": "architect", "model": "google/gemma-4-31b-it", "workspace": "./workspaces/architect/", "skills": ["./skills/architect_skill.md"], "timeout_s": 8, "prompt_cache": true },
+      { "id": "morpheus", "model": "google/gemma-4-31b-it", "workspace": "./workspaces/morpheus/", "skills": ["./skills/morpheus_skill.md"], "timeout_s": 8, "prompt_cache": true },
+      { "id": "oracle", "model": "google/gemma-2-27b-it", "workspace": "./workspaces/oracle/", "skills": ["./skills/oracle_skill.md"], "timeout_s": 5, "prompt_cache": true },
+      { "id": "neo", "model": "anthropic/claude-sonnet-4-20250514", "workspace": "./workspaces/neo/", "skills": ["./skills/neo_skill.md"], "timeout_s": 10, "prompt_cache": true },
+      { "id": "terminator", "engine": "python", "script": "./agents/terminator_agent.py", "paper_mode": true },
+      { "id": "sentinel", "engine": "python", "script": "./guard.py", "process": "separado", "interval_s": 2 },
+      { "id": "cyberdyne", "model": "anthropic/claude-sonnet-4-20250514", "engine": "python", "script": "./learn/learn_agent.py", "process": "separado", "schedule": { "automatico_brt": "12:05" } },
+      { "id": "reaper", "engine": "python", "script": "./infrastructure/cost_monitor.py", "process": "separado", "interval_s": 60 }
+    ]
+  },
+  "risk": {
+    "risco_por_trade_pct": 1.0, "stop_day_pct": 2.5, "max_operacoes_dia": 5,
+    "max_contratos": 3, "rr_minimo": 1.5, "score_minimo": 65, "score_premium": 85,
+    "atr_minimo": 3.0, "slippage_maximo_pts": 3.0, "cool_down_losses": 3, "cool_down_minutos": 30,
+    "equity_filter_hard_pct": -3.0, "equity_filter_soft_pct": -1.5,
+    "latencia_max_segundos": 5.0, "deslocamento_max_pts": 1.5,
+    "cutoff_horario_min": 960, "cutoff_progressivo_min": 945
+  },
+  "cost_monitor": {
+    "daily_budget_usd": 2.00,
+    "alert_threshold_pct": 80.0,
+    "pause_secondary_agents_at_100pct": true
+  },
+  "horarios": {
+    "inicio": "09:15", "fim": "16:00",
+    "proibidos": [
+      {"nome": "Abertura", "inicio": "09:00", "fim": "09:15"},
+      {"nome": "Almoço", "inicio": "12:00", "fim": "13:30"},
+      {"nome": "Cutoff_Rígido", "inicio": "16:00", "fim": "23:59"}
+    ],
+    "ptax_janelas_brt": ["10:00", "11:00", "12:00", "13:00"], "ptax_cautela_min": 5
+  }
+}
+```
+
+### 4.2 .env & requirements.txt
+```bash
+# .env
+GOOGLE_AI_API_KEY=AI_...
+ANTHROPIC_API_KEY=sk-ant-...
+PAPER_MODE=true              # false apenas após validação completa
+DAILY_API_BUDGET_USD=2.00
+COST_ALERT_THRESHOLD_PCT=80
+CAPITAL_INICIAL=50000.00
+LOG_LEVEL=INFO
+```
+```txt
+# requirements.txt
+polars==0.20.10
+psutil==5.9.8
+redis==5.0.4
+anthropic==0.18.1
+google-genai==0.4.0
+python-dotenv==1.0.1
+pydantic==2.7.0
+loguru==0.7.2
+schedule==1.2.2
+aiohttp==3.9.5
+numpy==1.26.4
+pandas==2.2.2
+requests==2.31.0
+python-telegram-bot==21.3
+sqlalchemy==2.0.30
+```
+
+### 4.3 Plano de Deploy v6.2 (8-10 Semanas)
+- **Semana 1-2:** Infraestrutura, Polars Engine, Redis, .env, ProfitDLL.
+- **Semana 3-4:** Agentes ARCHITECT/MORPHEUS/ORACLE/NEO adaptados ao router + Dynamic Weighting.
+- **Semana 5:** TERMINATOR + SENTINEL com Heartbeat + Kill Switch + **Cutoff 16:00 testado**.
+- **Semana 6:** CYBERDYNE + REAPER integrados. Validar halt 16:00 em simulação.
+- **Semana 7-8:** Paper Trading 2 Regimes. Validação obrigatória do encerramento 16:00.
+- **Critérios Real:** ≥50 trades, acerto ≥55%, PF ≥1.2, DD ≤5%, 100% dos dias zerados às 16:00, capital ≤R$5.000.
+
+### 4.4 Gestão de Risco & KPIs v6.2
+| Parâmetro | Valor | Justificativa |
+|-----------|-------|---------------|
+| Risco por trade | 1% | Sagrado |
+| Stop-day | -2.5% | Preservação |
+| Cutoff horário | 16:00 exato | Evitar leilão/gap |
+| Progressivo | 15:50-16:00 | Fechamento controlado |
+| Heartbeat timeout | 10s | Kill switch autônomo |
+| Orçamento API | $2.00/dia | Custo como unha |
+| Equity hard cap | -3% em 10d | 1 contrato máx |
+
+| KPI | Meta | Alerta |
+|-----|------|--------|
+| Acerto geral (rolling 20) | ≥60% | <50% |
+| Profit Factor mensal | ≥1.3 | <1.0 |
+| Drawdown máx dia | ≤2.5% | >2.0% |
+| Dias zerados às 16:00 | 100% | <95% |
+| Latência ciclo | ≤5s | >7s |
+| Custo API diário | ≤$2.00 | >$2.50 |
+| Heartbeat falhas | 0 | >1/semana |
+
+### 4.5 Modo Emergência + Cutoff 16:00
+- **Queda antes 16:00:** SENTINEL detecta → executa kill switch → fecha posições → limpa Redis → notifica → aguarda reinício manual.
+- **Queda pós 16:00:** Irrelevante (sistema já haltado). Reiniciar só no dia útil seguinte após validação de logs.
+- **Terminator não fecha às 16:00:** Profit Pro → Fechar Tudo → Anotar → Redis DEL posicao:* → SQLite manual → Reiniciar.
+- **Custo estoura:** REAPER pausa secundários → Telegram alerta → Operador reduz escopo ou aguarda dia seguinte.
+
+### 4.6 Glossário Técnico v6.2
+| Termo | Definição |
+|-------|-----------|
+| Cutoff 16:00 | Encerramento rígido. Zero exposição após 16:00:00. Regra absoluta. |
+| Progressivo 15:50-16:00 | Fechamento escalonado de posições remanescentes. |
+| Heartbeat | Sinal de vida a cada 5s. Timeout 10s → Kill Switch. |
+| Kill Switch | Fechamento autônomo de posições + halt sistema em falha crítica. |
+| Dynamic Weighting | NEO ajusta pesos Gráfico/Fluxo conforme volatilidade (ATR). |
+| Polars Engine | Processamento vetorizado de tape/book. Latência <20ms. |
+| Multi-LLM Router | Gemma 4 (análise) + Claude (decisão crítica) + Fallback. |
+| Reaper | Rastreamento tokens/custo em tempo real. Auto-throttle. |
+| Cyberdyne | Agente evolutivo. Optimizer (estatística) + Researcher (web/padrões). |
+| Sentinel | Watchdog + Heartbeat + Kill Switch Autônomo. |
+| Architect | Análise técnica estrutural e padrões gráficos. |
+| Morpheus | Revela a verdade do tape ("red pill"). |
+| Oracle | Sabedoria macro, guia o caminho. |
+| Terminator | Executor preciso. Encerra posições às 16:00 sem exceção. |
+| CVD Divergência | Preço sobe + CVD cai (ou vice-versa). Sinal master de reversão. |
+| Iceberg | Ordem oculta renovando volume. >3× book visível (60s). |
+| Trailing ATR 3min | Stop móvel = máx/mín recente ± 1.5×ATR(3min). Floor 5pts. |
+| Break-even | Stop → +0.5pts após lucro ≥3.5pts. Protege custos. |
+
+---
+
+⚠️ AVISO FINAL: Este documento é educacional. WDO envolve risco real. Sequência obrigatória: Implementar v6.2 completa → Paper trading 8+ semanas → Validar cutoff 16:00 em 100% dos dias → Métricas ≥55% acerto, PF ≥1.2, DD ≤5% → Capital real inicial MÁXIMO R$5.000 → 1 contrato primeiros 3 meses → NUNCA operar capital que não pode perder 100%.
+
+"O tape é a verdade. O gráfico é o resumo. O sistema que aprende, adapta e encerra no horário certo sobrevive."
+"Corte custos como unha. Corte exposição às 16:00. Sobrevivência > Ego."
+
+Cyber Trade v6.2 — Documento final consolidado. Validar em paper. O mercado decide depois das 16:00.

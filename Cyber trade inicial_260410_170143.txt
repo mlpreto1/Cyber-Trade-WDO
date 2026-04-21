@@ -1,0 +1,24 @@
+# 🚀 Projeto Cyber Trade — Documentação Única
+> IA para Day Trade & Scalping | Iniciante em Programação | Versão 1.0 | Arquivo Único para Copiar
+
+## 🎯 Objetivo do Projeto
+Criar agentes de inteligência artificial para análise e operação automatizada no mercado financeiro (foco: day trade/scalping na bolsa de valores), de forma prática, segura e acessível para quem não sabe programar.
+
+## 👤 Perfil do Usuário
+- Leigo em programação, mas com interesse em criar agentes de IA para trading
+- Quer começar simples e evoluir gradualmente
+- Precisa de explicações claras, passos práticos e ferramentas visuais
+
+## 🧭 Princípios Fundamentais
+1. Não existe lucro garantido — risco é real e deve ser gerenciado sempre
+2. Latência é o inimigo do scalping — IA não pode estar no loop de execução em tempo real
+3. IA é ferramenta de apoio, não oráculo de decisão — você valida, a IA sugere
+4. Comece pequeno, valide com paper trading, documente tudo, só depois use dinheiro real
+5. Gestão de risco vem antes da estratégia — stop loss é obrigatório
+
+## 📚 Conceitos Explicados de Forma Simples
+- **Machine Learning (ML):** Ensinar o computador a reconhecer padrões em dados passados (como mostrar fotos de gatos até ele aprender a diferença)
+- **Inferência:** Momento em que a IA usa o que aprendeu para analisar o agora (o estagiário vê uma nova foto e diz "é gato!")
+- **Treinamento:** Fase de estudo da IA usando dados históricos (o estagiário estudando à noite, sem operar)
+- **Feature/Característica:** Informação que a IA usa para decidir (ex: "RSI < 30", "volume acima da média")
+- **Overfitting:** Quando a IA "decora" o passado em vez de aprender a lógica real (

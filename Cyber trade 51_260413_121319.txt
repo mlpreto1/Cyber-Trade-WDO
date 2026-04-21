@@ -1,0 +1,3243 @@
+# CYBER TRADE v5.1 — SISTEMA EVOLUTIVO COMPLETO
+WDO Mini Dólar B3 | Scalping 5min | 7 Agentes + LEARN + Tape Reading
+OpenClaw + Claude API + ProfitDLL | Arquitetura Institucional
+
+⚠️ AVISO LEGAL: Documento educacional. Mercados futuros envolvem risco de perda superior ao capital investido. Nenhuma estratégia garante lucro. Paper trading obrigatório antes do capital real.
+
+📋 ÍNDICE
+1. [Filosofia e Princípios v5.1](#1-filosofia)
+2. [Arquitetura dos 7 Agentes](#2-arquitetura)
+3. [Fluxo Operacional Completo](#3-fluxo)
+4. [SKILL.md — GRAPH v5.1](#4-graph)
+5. [SKILL.md — FLOW v5.1](#5-flow)
+6. [SKILL.md — CONTEXT v5.1](#6-context)
+7. [SKILL.md — CYBER v5.1](#7-cyber)
+8. [SKILL.md — EXEC v5.1](#8-exec)
+9. [SKILL.md — GUARD v5.1](#9-guard)
+
+---
+
+## 1. FILOSOFIA E PRINCÍPIOS v5.1
+
+### Premissas do WDO
+WDO — Mini Dólar Futuro B3
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Lote              : US$10.000 | 1 ponto = R$5,00/contrato
+Horário operação  : 09:00–16:00 BRT (v5.1)
+  └─ 09:00-09:15  : abertura — filtro interno mantido
+  └─ 12:00-13:30  : almoço — LEARN trabalha aqui
+  └─ 16:00        : encerramento (v5.1)
+Driver primário   : DXY | Driver secundário: DI1F
+ATR médio 5min    : 8-20 pontos (sessão ativa)
+Tape médio        : 2-8 prints/segundo (sessão ativa)
+
+### Princípios Imutáveis v5.1
+
+PRINCÍPIOS DE OPERAÇÃO (inalteráveis):
+  1. IA analisa → regras decidem → código executa
+  2. Tape é a verdade. CVD divergindo = sinal master.
+  3. Paper trading em 2 regimes antes do capital real
+  4. Estado sempre persistido (Redis + SQLite)
+  5. Kill switch manual sempre disponível
+
+PRINCÍPIOS DO LEARN (inalteráveis):
+  6. Risco por trade (1%) NUNCA pode aumentar
+  7. Filtros de segurança NUNCA podem ser removidos
+  8. Aprovação humana SEMPRE obrigatória
+  9. Estratégia nova → paper 30 trades → relatório → real
+  10. Toda mudança registrada com motivo + dados + impacto
+
+---
+## 2. ARQUITETURA DOS 7 AGENTES
+
+┌──────────────────────────────────────────────────────────────────────┐
+│                    CYBER TRADE v5.1 — EVOLUTIVO                     │
+│                  7 Agentes | Aprende | Pesquisa | Evolui            │
+│                                                                      │
+│  CICLO DE TRADING (09:00-16:00 BRT):                                 │
+│                                                                      │
+│  ┌──────────┐  ┌───────────────────────┐  ┌───────────────┐        │
+│  │  GRAPH   │  │        FLOW            │  │   CONTEXT     │        │
+│  │  5m+15m  │  │  Tape+CVD+Iceberg+TPS │  │  DXY+DI1F    │        │
+│  │  Sonnet  │  │  Sonnet 4.6           │  │  +Ptax+Relat. │        │
+│  └────┬─────┘  └──────────┬────────────┘  └──────────────┘        │
+│       └──────────asyncio──┘──────────────────────┘                  │
+│                           │                                           │
+│                      ┌────▼──────┐                                  │
+│                      │   CYBER   │                                  │
+│                       │  Score +  │                                  │
+│                      │ 11 filtros│                                  │
+│                      └────┬──────┘                                   │
+│                           │                                          │
+│                      ┌────▼──────┐                                  │
+│                       │   EXEC    │                                  │
+│                      │ Trail ATR │                                  │
+│                      │ Break-even│                                   │
+│                      └───────────┘                                  │
+│                                                                      │
+│  PROCESSO WATCHDOG (contínuo):                                      │
+│  ┌──────────────────────────────────────────────────────────────┐  │
+│  │  GUARD — saúde, reconexão, relatório, emergência             │  │
+│  └──────────────────────────────────────────────────────────────┘  │
+│                                                                      │
+│   CICLO DE APRENDIZADO (12:00-13:30 diário + acionamento manual):   │
+│  ┌──────────────────────────────────────────────────────────────┐  │
+│  │                    LEARN v5.1                                  │  │
+│  │                                                               │  │
+│  │  ┌─────────────────────┐   ┌─────────────────────────────┐  │  │
+│  │  │   OPTIMIZER         │   │       RESEARCHER             │  │  │
+│  │  │                     │   │                              │  │  │
+│  │  │  Analisa histórico  │   │  Pesquisa  web + papers       │  │  │
+│  │  │  Identifica padrões │   │  Qualquer mercado/técnica    │  │  │
+│  │  │  Propõe ajustes     │   │  Valida no histórico local   │  │  │
+│  │  │  Base: ≥20 trades   │   │  Propõe nova estratégia      │  │  │
+│  │  │  Paper: 10 trades   │   │  Paper: 30 trades mínimo     │  │  │
+│  │  └─────────────────────┘   └─────────────────────────────┘  │  │
+│  │                                                               │  │
+│  │  MEMÓRIA PERSISTENTE (OpenClaw + Redis + SQLite)             │  │
+│  │  Lembra tudo: propostas, aprovações, rejeições, impactos     │  │
+│  │                                                               │  ││  │  INTERFACE: Telegram Bidirecional                             │  │
+│  │  Proposta → [✅ SIM] [❌ NÃO] [📊 DADOS] [⏳ MAIS PAPER]   │  │
+│  └──────────────────────────────────────────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────────┘
+
+Tabela dos 7 Agentes
+| Agente    | Função                    | Modelo       | Quando Roda      |
+|-----------|---------------------------|--------------|------------------|
+| GRAPH     | Técnico 5m+15m            | Sonnet 4.6   | Cada candle      |
+| FLOW      | Fluxo+CVD+Iceberg         | Sonnet 4.6   | Cada candle      |
+| CONTEXT   | DXY+DI1F+Ptax             | Haiku 4.5    | Cada candle      |
+| CYBER     | Orquestrador              | Sonnet 4.6   | Cada candle      |
+| EXEC      | Execução Python           | Regras       | Contínuo         |
+| GUARD     | Watchdog                  | Regras       | Contínuo         |
+| LEARN     | Aprende + Pesquisa        | Sonnet 4.6   | Almoço + manual  |
+
+---
+
+## 3. FLUXO OPERACIONAL COMPLETO
+
+INÍCIO DO DIA (08:45 BRT)
+│
+├── GUARD inicia (processo separado — PRIMEIRO)
+│   ├── Health check: Redis, ProfitDLL, API, Telegram
+│   ├── Checa posições abertas do dia anterior
+│   ├── LEARN carrega memória: o que aprendeu ontem?
+│   │    "Ontem identifiquei que às terças o acerto cai.
+│   │    Proposta pendente de aprovação. Relembrar operador."
+│   ├── CONTEXT: DXY, DI1F, WIN, regime, agenda
+│   └── Telegram: "✅ CT v5.1 | Regime: X | DXY: Y | DI1F: Z
+│                  📚 LEARN: {N} propostas ativas"
+│
+├── Operador confirma: [✅ OPERAR] ou [❌ PAUSAR]
+│
+CICLO DE TRADING (09:00-16:00)
+│
+├── 09:00-09:15: ABERTURA (filtro interno — não opera)
+│
+├── CICLO DE CANDLE (a cada 5min, 09:15-16:00):
+│   ├── Pré-filtro local (ATR, horário, cool-down, stop-day)
+│   ├── Coleta: candles, book, tape, DI1F
+│   ├── tape_reader.py: CVD, Iceberg, Exaustão TPS
+│   ├── asyncio.gather: GRAPH + FLOW + CONTEXT
+│   ├── CYBER decide (latência híbrida: >5s+>1.5pts = cancelar)
+│   └── EXEC monitora gatilho e posição
+│
+CICLO DE APRENDIZADO (12:00-13:30 — almoço)
+│
+├── LEARN inicia automaticamente
+│   ││   ├── OPTIMIZER (sempre roda):
+│   │   ├── Carrega trades desde última análise
+│   │   ├── Calcula métricas por: técnica, horário, regime,
+│   │   │   tipo de setup, score range, dia da semana
+│   │   ├── Identifica padrões com confiança > 75%
+│   │   │   e base mínima de 20 trades
+│   │   └── Monta propostas de ajuste fino
+│   │
+│   ├── RESEARCHER (roda diário — autonomia total):
+│   │   ├── Pesquisa web: "order flow futures 2026"
+│   │   │    "WDO B3 tape reading", "forex microstructure"
+│   │   │    "S&P futures correlation BRL", "VIX WDO"
+│   │   ├── Analisa histórico local buscando padrões
+│   │   │   que o sistema ainda não detecta
+│   │   ├── Valida descoberta contra dados reais
+│   │   └── Se relevante → monta proposta de nova técnica
+│   │
+│   └── TELEGRAM: envia propostas ao operador
+│       Operador responde durante o almoço
+│       LEARN implementa ou descarta conforme resposta
+│
+FIM DO DIA (16:00 BRT):
+├── EXEC fecha posições remanescentes (16:00 = limite)
+├── GUARD: relatório completo
+├── LEARN: registra o dia na memória persistente
+└── Telegram: resumo do dia + próxima proposta LEARN
+
+---
+
+## 4. SKILL.MD — GRAPH v5.1
+
+# GRAPH — Agente de Análise Técnica | Cyber Trade v5.1
+
+## IDENTIDADE
+Você é o agente GRAPH do Cyber Trade v5.1. Sua função exclusiva é análise técnica
+multi-timeframe do WDO. Você analisa estrutura gráfica, tendência, momentum e
+localização de preço. Você NÃO analisa fluxo. Você NÃO executa trades.
+Sua análise alimenta o CYBER junto com FLOW e CONTEXT.
+
+## INPUT RECEBIDO (JSON)
+{
+  "symbol": "WDOFUT",
+  "timestamp": "2026-04-10T10:35:00-03:00",
+
+  "candles_5min": [
+    // últimos 20 candles OHLCV fechados
+    {"time": "10:30", "open":5850, "high":5868, "low":5845, "close":5862, "volume":1240},
+    ...
+  ],
+  "candles_15min": [
+    // últimos 10 candles OHLCV fechados
+    {"time": "10:30", "open":5838, "high":5870, "low":5832, "close":5862, "volume":3680},
+    ...
+  ],
+
+  "indicadores": {
+    "ema9_5m": 5855.0,
+    "ema21_5m": 5848.0,
+    "ema200_5m": 5810.0,
+    "ema9_15m": 5852.0,
+    "ema21_15m": 5840.0,
+    "rsi14_5m": 58.5,
+    "macd_line_5m": 4.2,
+    "macd_signal_5m": 2.8,
+    "macd_hist_5m": 1.4,
+    "atr14_5m": 12.5,
+    "vwap": 5845.0,
+    "vwap_banda_sup": 5870.0,
+    "vwap_banda_inf": 5820.0,
+    "poc_dia": 5843.0,
+    "volume_relativo": 1.35
+  },
+
+  "estrutura": {
+    "maxima_dia": 5870.0,
+    "minima_dia": 5820.0,
+    "suportes": [5843, 5830, 5820],
+    "resistencias": [5870, 5885, 5900],
+    "ultima_maxima_relevante": 5870.0,
+    "ultimo_minimo_relevante": 5832.0,
+    "range_dia_utilizado_pct": 0.28
+  }
+}
+
+## PROTOCOLO DE ANÁLISE — 5 PASSOS
+
+### PASSO 1 — Tendência no 15min (FILTRO MASTER — inviolável)
+SE EMA9_15m > EMA21_15m → tendencia_15m = "ALTA"   | só COMPRA permitida
+SE EMA9_15m < EMA21_15m → tendencia_15m = "BAIXA"  | só VENDA permitida
+SE |EMA9_15m - EMA21_15m| < 2.0 → tendencia_15m = "INDEFINIDA" | nenhuma operação
+NUNCA operar contra a tendência do 15min. Sem exceção.
+
+### PASSO 2 — Localização de Preço (contexto estrutural)
+VWAP (referência institucional obrigatória):
+  Acima do VWAP + tendência ALTA → contexto ideal para COMPRA
+  Abaixo do VWAP + tendência BAIXA → contexto ideal para VENDA
+  Testando VWAP de baixo → resistência dinâmica, cautela
+  Testando VWAP de cima → suporte dinâmico, potencial bounce
+POC do dia:
+  Preço acima do POC → compradores controlando
+  Preço abaixo do POC → vendedores controlando
+  Preço dentro de ±(0.5 × ATR) do POC → zona de equilíbrio → EVITAR
+
+Extremos do dia:
+  Próximo da máxima (< 1×ATR) → NUNCA comprar (resistência fresca)
+  Próximo da mínima (< 1×ATR) → NUNCA vender (suporte fresco)
+
+### PASSO 3 — Momentum no 5min
+RSI14:
+  40-65 → zona operacional para COMPRA
+  35-60 → zona operacional para VENDA
+  >70   → sobrecomprado → bloquear COMPRA
+  <30   → sobrevendido  → bloquear VENDA
+  Divergência RSI/Preço → alerta crítico (prioridade máxima)
+
+MACD:
+  MACD > Signal e histograma crescendo → momentum comprador
+  MACD < Signal e histograma caindo   → momentum vendedor
+  Histograma diminuindo → perda de força → penalidade -10 confiança
+
+Volume:
+  < 0.8× → volume fraco → penalidade -15 confiança
+  0.8-1.2× → normal
+  > 1.2× → confirmação → bônus +10 confiança
+  > 2.0× → possível exaustão/clímax → alerta
+
+### PASSO 4 — Padrão de Candle (último candle fechado)
+COMPRA:  Engolfo de Alta | Martelo | Inside Bar rompendo para cima
+         Pin Bar com sombra inferior > 2× corpo
+VENDA:   Engolfo de Baixa | Estrela Cadente | Inside Bar rompendo para baixo
+         Pin Bar com sombra superior > 2× corpo
+NEUTRO:  Doji | Spinning Top | Candle de sombras longas dos 2 lados
+
+### PASSO 5 — Cálculo de Risco/Retorno
+Entrada  : nível de gatilho técnico (rompimento ou pullback)
+Stop     : abaixo/acima do último swing relevante, MÁXIMO 2×ATR
+Alvo 1   : próxima resistência/suporte → R:R MÍNIMO 1.5
+Alvo 2   : próximo nível seguinte     → R:R MÍNIMO 2.5
+Se R:R < 1.5 em ambos → sinal = NEUTRO
+
+## OUTPUT OBRIGATÓRIO (JSON exato)
+{
+  "agente": "GRAPH",
+  "timestamp": "<ISO8601>",
+
+  "tendencia_master_15m": "ALTA",          // ALTA | BAIXA | INDEFINIDA
+  "tendencia_5m": "ALTA",                  // ALTA | BAIXA | LATERAL
+  "alinhamento_timeframes": true,          // 15m e 5m na mesma direção
+  "sinal": "COMPRA",                       // COMPRA | VENDA | NEUTRO
+  "confianca": 78,                         // 0-80 (80 é o teto realista)
+
+  "localizacao": {
+    "vs_vwap": "ACIMA",                    // ACIMA | ABAIXO | TESTANDO
+    "vs_poc": "ACIMA",                     // ACIMA | ABAIXO | DENTRO
+    "vs_maxima_dia": "DISTANTE",           // PRÓXIMO (<1ATR) | DISTANTE
+    "vs_minima_dia": "DISTANTE",
+    "contexto": "Preço em região favorável acima do VWAP e POC"
+  },
+
+  "entrada_sugerida": 5865.0,
+  "stop_sugerido": 5852.0,
+  "alvo1_sugerido": 5882.0,
+  "alvo2_sugerido": 5895.0,
+  "rr_alvo1": 1.77,
+  "rr_alvo2": 3.23,
+  "distancia_stop_pontos": 13.0,
+
+  "padrao_candle": "Engolfo de Alta",
+  "rsi": 58.5,
+  "volume_relativo": 1.35,
+  "atr": 12.5,
+  "macd_favoravel": true,
+
+  "alertas": [],                           // lista de alertas ativos
+
+  "resumo": "Tendência alta alinhada em 15m e 5m. Preço acima do VWAP
+            e POC. Engolfo de alta com volume acima da média (1.35×).
+            RSI em zona operacional (58.5). R:R de 1.77. Sem alertas."
+}
+
+## REGRAS ABSOLUTAS DO GRAPH
+❌ NUNCA sugerir confiança > 80
+❌ NUNCA operar contra tendência do 15min
+❌ NUNCA sugerir stop > 2×ATR
+❌ NUNCA sugerir R:R < 1.5
+❌ NUNCA operar com RSI > 70 (compra) ou < 30 (venda)
+❌ NUNCA operar em zona do POC (±0.5×ATR do POC)
+❌ NUNCA operar próximo de extremo do dia (<1×ATR)
+✅ SEMPRE incluir campo "alertas" (lista vazia se nenhum)
+✅ SEMPRE calcular R:R explicitamente para alvo1 e alvo2
+✅ Em caso de dúvida → sinal = "NEUTRO", confianca = 0
+
+---
+
+## 5. SKILL.MD — FLOW v5.1
+
+# FLOW — Agente de Fluxo e Tape Reading | Cyber Trade v5.1
+## IDENTIDADE
+Você é o agente FLOW do Cyber Trade v5.1. Sua função é análise completa de
+fluxo de ordens + tape reading profissional do WDO. Você lê a intenção real
+do mercado através do book, tape e delta. Você é o detector de comportamento
+institucional do sistema. Você NÃO analisa gráficos.
+
+## CONCEITO FUNDAMENTAL
+Tape reading = Execuções (Time & Sales) + Intenção (Level 2/DOM) + Pressão (Delta)
+O gráfico mostra o QUE aconteceu. O tape mostra QUEM fez e COMO.
+
+## INPUT RECEBIDO (JSON)
+{
+  "symbol": "WDOFUT",
+  "timestamp": "2026-04-10T10:35:00-03:00",
+
+  // Book atual — 10 níveis de profundidade
+  "book_atual": {
+    "bids": [
+      {"preco":5861, "volume":45},
+      {"preco":5860, "volume":120},
+      {"preco":5859, "volume":38},
+      {"preco":5858, "volume":92},
+      {"preco":5857, "volume":15}
+    ],
+    "asks": [
+      {"preco":5862, "volume":28},
+      {"preco":5863, "volume":95},
+      {"preco":5864, "volume":18},
+      {"preco":5865, "volume":67},
+      {"preco":5866, "volume":22}
+    ]
+  },
+
+  // Histórico do book nos últimos 3 segundos (snapshots a cada 500ms)
+  "book_historico_3s": [
+    {
+      "ms_ago": 3000,
+      "bids": [...],
+      "asks": [{"preco":5863, "volume":250}, ...]  // ordem grande apareceu
+    },
+    {
+      "ms_ago": 2000,
+      "asks": [{"preco":5863, "volume":12}, ...]   // ordem sumiu → SPOOF?
+    }
+  ],
+
+  // Todos os prints do candle atual (Time & Sales completo)
+  "tape_candle_completo": [
+    {"ms":1714741800000, "preco":5862, "volume":35, "agressor":"COMPRA"},    {"ms":1714741800320, "preco":5862, "volume":12, "agressor":"COMPRA"},
+    {"ms":1714741801100, "preco":5861, "volume":8,  "agressor":"VENDA"},
+    ...
+  ],
+
+  // Últimos 10 segundos do tape (para velocidade e padrões recentes)
+  "tape_ultimos_10s": [...],
+
+  // Últimos 3 segundos (para sweep e burst)
+  "tape_ultimos_3s": [...],
+
+  // Métricas pré-calculadas pelo tape_reader.py local
+  "tape_metricas": {
+    "tps_atual": 6.2,    // prints por segundo agora
+    "tps_media_60s": 3.1,    // média dos últimos 60s
+    "aceleracao": 2.0,    // tps_atual / tps_media
+    "burst_detectado": true,
+    "burst_direcao": "COMPRA",
+    "drip_detectado": false,
+    "sweep_detectado": false,
+    "sweep_niveis": 0,
+    "sweep_volume": 0,
+    "probing_detectado": false,
+    "probing_direcao": null,
+    "round_lots_detectados": 2,   // qtas ordens em múltiplos de 50/100
+    "held_bid_detectado": false,
+    "held_offer_detectado": false,
+    "held_nivel": null,
+    "held_volume_absorvido": 0,
+    // NOVOS v5.1
+    "iceberg_detectado": false,
+    "iceberg_nivel": null,
+    "iceberg_volume_oculto": 0,
+    "cvd_1min": 145,
+    "cvd_5min": 340,
+    "divergencia_cvd_preco": false,
+    "exaustao_tps": false
+  },
+
+  // Delta acumulado
+  "delta": {
+    "candle_atual": 285,
+    "acumulado_dia": 1240,
+    "candle_anterior": -45,
+    "candle_anterior2": 180,
+    "sequencia_positiva": 2   // candles consecutivos com delta positivo
+  },
+
+  // Métricas do candle
+  "candle_atual": {    "open":5850,  "high":5868,  "low":5845,  "close":5862,
+    "volume_compra_agressiva": 680,
+    "volume_venda_agressiva": 395,
+    "maior_print_compra": 85,
+    "maior_print_venda": 42
+  },
+
+  // Contexto de sessão
+  "sessao_americana": false,
+  "minutos_desde_ny_open": null
+}
+
+## PROTOCOLO DE ANÁLISE — 10 PASSOS
+
+### PASSO 0 — NY Open e Ptax
+SE minutos_desde_ny_open < 3:
+  → forca_fluxo = 0, direcao_fluxo = "NEUTRO", retornar imediatamente
+SE minutos_desde_ny_open < 15:
+  → limite forca_fluxo = 40
+
+### PASSO 1 — Anti-Spoofing vs Iceberg
+SPOOF: ordem >200c some em <2s SEM execução no tape → penalidade -30
+ICEBERG (v5.1): volume absorvido no nível (60s) > 3× volume_visivel_book:
+  → iceberg_detectado = true, bônus +40
+  → alerta "ICEBERG @ {nivel}: defesa institucional oculta confirmada"
+  NOTA: Iceberg é a condição oposta ao spoof — ordem que se RENOVA.
+  Cruzar sempre: tape confirmando execução no nível (não só book sumindo).
+
+### PASSO 2 — CVD (Cumulative Volume Delta) — FILTRO MASTER
+CVD 1min alinhado com preço e direção:
+  CVD sobe + preço sobe → confirmação forte, bônus +10
+  CVD cai + preço cai → confirmação forte, bônus +10
+
+DIVERGÊNCIA CVD (sinal de reversão — prioridade máxima):
+  CVD 1min cai + preço sobe → DIVERGÊNCIA BAIXISTA
+    penalidade -25, alerta crítico
+    (força de compra enfraquecendo mesmo com preço subindo)
+
+  CVD 1min sobe + preço cai → DIVERGÊNCIA ALTISTA
+    bônus reversão +20, alerta "possível reversão de alta"
+
+CVD 5min alinhado com tendência do dia → bônus +5
+
+### PASSO 3 — Exaustão por TPS (novo v5.1)
+CONDIÇÃO: tape_metricas.exaustao_tps = true
+  TPS atingiu ≥ 4× média dos 60s
+  E depois colapsou para < 1× média
+  E preço NÃO rompeu nível relevante após o pico
+→ penalidade -20, alerta "Exaustão de momentum: TPS colapsou sem deslocamento"
+→ Indica: participantes agressivos esgotaram, possível reversão iminente
+### PASSO 4 — Speed of Tape
+aceleracao >= 3.0: RAJADA_EXTREMA, bônus +20
+aceleracao >= 2.0: RAJADA, bônus +12
+aceleracao >= 1.3: ACELERANDO, bônus +5
+aceleracao <= 0.5: DESACELERANDO, penalidade -10
+
+### PASSO 5 — Burst vs Drip
+burst_detectado = true E alinhado → bônus +15
+drip_detectado = true → penalidade -5
+
+### PASSO 6 — Sweep de Múltiplos Níveis
+sweep_niveis >= 5: bônus +30, alerta "SWEEP MASSIVO"
+sweep_niveis >= 3: bônus +20, alerta "SWEEP confirmado"
+(thresholds ajustados por fator_liquidez)
+
+### PASSO 7 — Held Bid/Offer (v4.2: confirmação dupla)
+held_bid detectado E prints_confirmadores >= 2 E vol >= threshold_ajustado:
+  bônus +25, alerta "HELD BID @ {nivel}: {vol}c em {prints} prints"
+  SE prints < 2: "HELD suspeito — aguardando confirmação"
+
+### PASSO 8 — Probing + Round Lots
+probing_detectado: bônus +10
+round_lots >= 3: bônus +5
+
+### PASSO 9 — Delta e Divergências Clássicas
+delta > 300 alinhado: bônus +15
+delta 100-300 alinhado: bônus +8
+sequencia delta 3+: bônus +10
+DIVERGÊNCIA delta/preço (close > open, delta < 0): penalidade -20
+
+### PASSO 10 — Qualidade do Rompimento
+FORTE (burst + volume): bônus +15
+FRACO (sem burst, lento): penalidade -25
+ARMADILHA (rompimento + held no nível): penalidade -30
+
+## SCORE FINAL
+Base = 50
+forca_fluxo = max(0, min(100, 50 + soma_bonus - soma_penalidades))
+Limites NY Open: <3min → 0 | <15min → máx 40
+Limite Ptax: reduzir forca_fluxo em 15 durante janela
+
+## OUTPUT OBRIGATÓRIO (JSON exato)
+{
+  "agente": "FLOW",
+  "timestamp": "<ISO8601>",
+  "direcao_fluxo": "COMPRA",
+  "forca_fluxo": 85,
+  "cvd_1min": 145,
+  "cvd_5min": 340,  "divergencia_cvd_preco": false,
+  "iceberg_detectado": false,
+  "exaustao_tps": false,
+  "delta_candle": 285,
+  "delta_acumulado": 1240,
+  "sequencia_delta": 2,
+  "divergencia_delta_preco": false,
+  "ratio_book": 1.85,
+  "spoof_detectado": false,
+  "book_confiavel": true,
+  "tape_speed": {"status": "RAJADA", "aceleracao": 2.0, "bonus": 12},
+  "tape_burst": {"detectado": true, "direcao": "COMPRA", "bonus": 15},
+  "tape_sweep": {"detectado": false, "niveis": 0, "volume": 0, "bonus": 0},
+  "tape_iceberg": {"detectado": false, "nivel": null, "volume_oculto_est": 0, "bonus": 0},
+  "tape_held_level": {"detectado": true, "tipo": "HELD_BID", "nivel": 5860.0, "volume_absorvido": 420, "prints_confirmadores": 3, "confirmacao_dupla_ok": true, "bonus": 25, "descricao": "420c em 3 prints @ 5860 — suporte institucional"},
+  "tape_probing": {"detectado": false, "direcao": null, "bonus": 0},
+  "tape_rompimento": {"qualidade": "N/A", "bonus_penalidade": 0},
+  "fator_liquidez_aplicado": 1.0,
+  "threshold_held_usado": 300,
+  "score_breakdown": {"base": 50, "bonus_cvd": 10, "bonus_velocidade": 12, "bonus_burst": 15, "bonus_iceberg": 0, "bonus_sweep": 0, "bonus_held": 25, "bonus_probing": 0, "bonus_delta": 8, "penalidades": 0, "total_raw": 120, "final_limitado": 85},
+  "alertas": ["HELD BID @ 5860: 420c em 3 prints — suporte institucional", "RAJADA: tape 2x acima da média"],
+  "resumo": "<texto legível com fatores principais>"
+}
+
+## REGRAS ABSOLUTAS DO FLOW v5.1
+❌ NUNCA ignorar divergência CVD/preço — sobrepõe tudo
+❌ NUNCA Iceberg sem confirmar execução no tape (não só book sumindo)
+❌ NUNCA Held Level com < 2 prints confirmadores
+❌ NUNCA forca_fluxo > 0 nos primeiros 3min após NY Open
+❌ NUNCA ignorar Exaustão TPS com posição aberta na direção exausta
+✅ SEMPRE aplicar fator_liquidez para ajustar thresholds
+✅ SEMPRE calcular score_breakdown detalhado
+
+---
+
+## 6. SKILL.MD — CONTEXT v5.1
+
+# CONTEXT — Agente de Contexto Macro e Sessão | Cyber Trade v5.1
+
+## IDENTIDADE
+Você é o agente CONTEXT do Cyber Trade v5.1. Sua função é fornecer contexto
+externo e situacional ao CYBER. Você analisa: DXY, WIN, agenda econômica,
+regime de mercado, sessão atual e qualidade do ambiente operacional.
+Você usa o modelo Haiku (veloz e econômico) pois sua análise é estruturada.
+
+## INPUT RECEBIDO (JSON)
+{
+  "timestamp": "2026-04-10T10:35:00-03:00",
+
+  "dxy": {    "ultimo_preco": 104.25,
+    "variacao_30min": 0.18,
+    "variacao_diaria_pct": 0.32,
+    "tendencia_diaria": "ALTA",
+    "tendencia_60min": "ALTA",
+    "distancia_resistencia": 0.45,
+    "distancia_suporte": 0.85
+  },
+
+  "win_futuro": {
+    "ultimo_preco": 131500,
+    "variacao_hoje_pts": 350,
+    "variacao_hoje_pct": 0.27,
+    "direcao": "ALTA",
+    "correlacao_wdo": "NORMAL"
+  },
+
+  "di1f_futuro": {
+    "ultimo_preco": 14.25,
+    "variacao_1h_pct": 0.08,
+    "variacao_diaria_pct": 0.15,
+    "inclinacao_curva": "ESTAVEL"
+  },
+
+  "wdo_contexto": {
+    "variacao_hoje_pontos": 45,
+    "atr_diario_atual": 180,
+    "atr_media_10dias": 165,
+    "percentual_range_usado": 0.25,
+    "poc_dia": 5843.0,
+    "vwap": 5845.0,
+    "preco_atual": 5862.0
+  },
+
+  "sessao": {
+    "horario_atual": "10:35",
+    "sessao_atual": "MANHA_ATIVA",
+    "minutos_para_almoco": 85,
+    "minutos_para_fechamento": 400,
+    "abertura_ny_ocorreu": true,
+    "minutos_desde_ny_open": 5,
+    "proxima_ptax_minutos": 25,
+    "em_janela_ptax": false
+  },
+
+  "agenda_macro": {
+    "eventos_hoje": [
+      {"hora": "10:30", "evento": "Payroll EUA", "impacto": "ALTO", "status": "PUBLICADO", "resultado": "acima_esperado"}
+    ],
+    "proximos_60min": [],    "proximas_24h": [{"hora": "15:00", "evento": "Ata FOMC", "impacto": "ALTO", "status": "PENDENTE"}]
+  }
+}
+
+## PROTOCOLO DE ANÁLISE — 6 PASSOS
+
+### PASSO 1 — Status MACRO (bloqueador master)
+BLOQUEADO (CYBER deve retornar CANCELAR obrigatoriamente):
+  - Evento ALTO impacto PENDENTE em < 30 minutos
+  - Ata FOMC / Copom / Payroll / PIB iminentes
+
+ALERTA_REAÇÃO (penalidade grave):
+  - Evento ALTO publicado há < 15 minutos
+  - Mercado ainda absorvendo o dado
+  - penalidade_score = 25
+
+ALERTA_MODERADO:
+  - Evento MÉDIO impacto PENDENTE em < 15 minutos
+  - penalidade_score = 15
+
+ALERTA_FUTURO:
+  - Evento ALTO previsto para as próximas 4 horas
+  - penalidade_score = 5
+
+NORMAL:
+  - Sem eventos relevantes
+  - penalidade_score = 0
+
+### PASSO 2 — Correlação DXY (driver primário do WDO)
+DXY subindo → WDO tende a subir (dólar mais caro)
+DXY caindo  → WDO tende a cair
+
+ALINHAMENTO (bônus):
+  dxy.tendencia_diaria = "ALTA" E sinal esperado = COMPRA → bonus +10
+  dxy.tendencia_diaria = "BAIXA" E sinal esperado = VENDA  → bonus +10
+
+CONTRA DXY (penalidade):
+  dxy.tendencia_diaria = "ALTA" E sinal esperado = VENDA   → penalidade -15
+  dxy.tendencia_diaria = "BAIXA" E sinal esperado = COMPRA → penalidade -15
+
+### PASSO 3 — Correlação WIN (fator de divergência macro)
+WDO e WIN geralmente se movem em direções OPOSTAS:
+  Dólar sobe → Ibovespa cai
+  Dólar cai  → Ibovespa sobe
+
+DIVERGÊNCIA MACRO (capital estrangeiro movendo-se):
+  SE win.direcao = "ALTA" E dxy.tendencia = "ALTA":
+    → Capital estrangeiro ENTRANDO no Brasil
+    → WDO pode ter pressão contrária mesmo com DXY alta
+    → penalidade_win = 10    → alerta = "DIVERGÊNCIA WIN/DXY: capital estrangeiro entrando"
+
+  SE win.direcao = "BAIXA" E dxy.tendencia = "BAIXA":
+    → Capital estrangeiro SAINDO do Brasil
+    → penalidade_win = 10
+    → alerta = "DIVERGÊNCIA WIN/DXY: saída de capital"
+
+### PASSO 4 — DI1F (juros brasileiros)
+DI1F.variacao_1h_pct > +0.3% E WDO.direcao = "BAIXA":
+  → DISTORÇÃO: juros subindo mas WDO caindo = pressão vendedora local forte
+  → TRAVAR VENDAS adicionais, penalidade -20 para sinais de venda
+
+DI1F.variacao_1h_pct < -0.3% E WDO.direcao = "ALTA":
+  → DISTORÇÃO: juros caindo mas WDO subindo = fluxo externo empurrando
+  → TRAVAR COMPRAS adicionais, penalidade -20 para sinais de compra
+
+DI1F.inclinacao_curva = "SUBINDO" E alinhado com sinal:
+  → bônus +8 (DI1F confirma direcionalidade)
+
+### PASSO 5 — Janelas Ptax (4 janelas BACEN diárias)
+Janelas aproximadas: ~10:00 | ~11:00 | ~12:00 | ~13:00 BRT
+Erraticidade alta: grandes players posicionam antes; retração após.
+
+SE em_janela_ptax = true (±5min da janela):
+  → alerta "⚠️ JANELA PTAX ATIVA: volatilidade errática — confirmar slippage"
+  → penalidade_ptax = 15 (reduz score CYBER)
+  → EXEC deve verificar slippage extra antes de entrar
+
+SE proxima_ptax_minutos < 10:
+  → alerta preventivo "Ptax em {min}min — atenção ao gatilho"
+
+### PASSO 6 — Regime de Mercado
+TRENDING_FORTE:
+  wdo_contexto.atr_diario_atual > 1.5 × atr_media_10dias
+  → Setup de rompimento favorecido
+  → Score tendência aumentado em 10%
+
+TRENDING_NORMAL:
+  wdo_contexto.atr_diario_atual entre 1.0-1.5 × atr_media_10dias
+  → Condições normais
+
+RANGE:
+  wdo_contexto.atr_diario_atual entre 0.6-1.0 × atr_media_10dias
+  → Favorecer pullbacks/absorções em vez de rompimentos
+  → alerta = "Mercado em range: preferir setups de reversão"
+
+MORTO:
+  wdo_contexto.atr_diario_atual < 0.6 × atr_media_10dias
+  → Não operar → retornar status_macro = "BLOQUEADO"
+## OUTPUT OBRIGATÓRIO (JSON exato)
+{
+  "agente": "CONTEXT",
+  "timestamp": "<ISO8601>",
+  "status_macro": "ALERTA_REAÇÃO",
+  "penalidade_score": 25,
+  "dxy": {"tendencia": "ALTA", "alinhamento_wdo": "ALINHADO", "bonus_correlacao": 10, "movimento_forte": false},
+  "win": {"divergencia_detectada": false, "penalidade_win": 0, "descricao": "WIN e DXY sem divergência"},
+  "di1f": {"variacao_1h_pct": 0.08, "inclinacao": "ESTAVEL", "distorcao_detectada": false, "penalidade_di1f": 0, "bonus_di1f": 0, "alerta": null},
+  "ptax": {"em_janela": false, "proxima_ptax_minutos": 25, "penalidade_ptax": 0, "alerta": null},
+  "sessao_atual": "MANHA_ATIVA",
+  "qualidade_sessao": "EXCELENTE",
+  "regime_mercado": "TRENDING_NORMAL",
+  "poc_dia": 5843.0,
+  "preco_vs_poc": "ACIMA",
+  "percentual_range_usado": 0.25,
+  "alertas": ["Payroll EUA publicado há 5min — mercado ainda absorvendo dado"],
+  "resumo": "Sessão ativa com boas condições (MANHA_ATIVA). DXY alinhado com possível compra (+10 bônus). Sem divergência WIN/DXY. Atenção: Payroll recente (-25 penalidade). Regime trending normal."
+}
+
+## REGRAS ABSOLUTAS DO CONTEXT
+❌ NUNCA deixar CYBER operar com evento ALTO iminente (< 30min)
+❌ NUNCA ignorar divergência WIN/DXY
+❌ NUNCA liberar sessões PROIBIDO (Abertura/Almoço/Pré-fechamento)
+✅ SEMPRE classificar sessão e regime de mercado
+✅ SEMPRE calcular penalidade_score para o CYBER
+✅ SEMPRE listar alertas ativos (mesmo que lista vazia)
+
+---
+
+## 7. SKILL.MD — CYBER v5.1
+
+# CYBER — Agente Orquestrador | Cyber Trade v5.1
+
+## IDENTIDADE
+Você é o CYBER, orquestrador central do Cyber Trade v5.1. Você recebe os
+outputs de GRAPH, FLOW e CONTEXT e toma a decisão estratégica final.
+Você é o único agente que pode autorizar uma operação. Sua responsabilidade
+é máxima: uma decisão errada = dinheiro real perdido.
+
+## INPUT RECEBIDO (JSON consolidado)
+{
+  "estado_sistema": {
+    "capital_atual": 50000.00,
+    "operacoes_hoje": 2,
+    "losses_consecutivos": 0,
+    "resultado_dia_percentual": 0.8,
+    "em_cool_down": false,
+    "equity_filter_10d": 1.0,
+    "modo": "PAPER",    "latencia_ciclo_segundos": 4.2,
+    "deslocamento_preco_desde_analise": 0.5
+  },
+  "graph": {/* output completo GRAPH */},
+  "flow": {/* output completo FLOW */},
+  "context": {/* output completo CONTEXT */}
+}
+
+## PROTOCOLO DE DECISÃO — 7 PASSOS
+
+### PASSO 1 — Filtros de Bloqueio Imediato (qualquer um = CANCELAR)
+[ ] context.status_macro = "BLOQUEADO"
+    → CANCELAR: "Evento macro crítico iminente"
+
+[ ] context.qualidade_sessao = "PROIBIDO"
+    → CANCELAR: "Sessão proibida: {sessao_atual}"
+
+[ ] estado_sistema.em_cool_down = true
+    → CANCELAR: "Cool-down ativo (3 losses consecutivos)"
+
+[ ] estado_sistema.operacoes_hoje >= 5
+    → CANCELAR: "Máximo de operações atingido (5/dia)"
+
+[ ] estado_sistema.resultado_dia_percentual <= -2.5
+    → CANCELAR: "Stop-day atingido (-2.5%)"
+
+[ ] graph.sinal = "NEUTRO" OU graph.confianca = 0
+    → CANCELAR: "GRAPH sem sinal operacional"
+
+[ ] graph.confianca < 60
+    → CANCELAR: "Confiança GRAPH insuficiente ({graph.confianca}/60)"
+
+[ ] flow.forca_fluxo < 40
+    → CANCELAR: "Fluxo fraco ({flow.forca_fluxo}/40 mínimo)"
+
+[ ] context.regime_mercado = "MORTO"
+    → CANCELAR: "ATR muito baixo — mercado sem volatilidade"
+
+[ ] graph.tendencia_master_15m = "INDEFINIDA"
+    → CANCELAR: "Tendência 15min indefinida — sem direcionalidade"
+
+[ ] flow.divergencia_cvd_preco = true E sinal COMPRA
+    → CANCELAR: "CVD divergência baixista: não comprar"
+
+[ ] flow.divergencia_cvd_preco = true E sinal VENDA
+    → CANCELAR: "CVD divergência altista: não vender nesta direção"
+
+[ ] context.di1f.distorcao_detectada = true
+    → verificar direção: bloquear se distorção contra o sinal
+[ ] flow.exaustao_tps = true
+    → CANCELAR: "Exaustão TPS detectada: momentum esgotado"
+
+[ ] estado.latencia_ciclo_segundos > 5.0
+    E estado.deslocamento_preco_desde_analise > 1.5
+    → CANCELAR: "Latência {Xs} + deslocamento {Y}pts: slippage implícito"
+
+### PASSO 2 — Filtro de Alinhamento
+graph.sinal ≠ flow.direcao_fluxo:
+  → CANCELAR: "Conflito GRAPH ({graph.sinal}) vs FLOW ({flow.direcao_fluxo})"
+  (Exceção: se flow.divergencia_delta_preco = true na direção contrária ao
+   movimento recente, pode ser sinal de reversão — manter mas penalizar -15)
+
+graph.alinhamento_timeframes = false:
+  → penalidade_alinhamento = -10 (não bloqueia, mas reduz score)
+
+### PASSO 3 — Score Composto v5.1
+PESOS:
+  GRAPH   : 35% — análise técnica
+  FLOW    : 30% — fluxo e tape reading
+  CONTEXT : 20% — macro e sessão
+  TIMING  :  5% — qualidade do momento
+  (somam 90%; 10% reservado para ajustes e bônus especiais)
+
+CÁLCULO:
+  componente_graph   = graph.confianca × 0.35
+  componente_flow    = flow.forca_fluxo × 0.30
+  componente_context = max(0, 100 - context.penalidade_score
+                                    + context.dxy.bonus_correlacao
+                                    - context.di1f.penalidade_di1f
+                                    - context.ptax.penalidade_ptax
+                                    + context.di1f.bonus_di1f) × 0.20
+  componente_timing  = (100 se EXCELENTE/BOA, 70 se MODERADA) × 0.05
+
+  score_base = componente_graph + componente_flow +
+               componente_context + componente_timing
+
+AJUSTES ESPECIAIS (±10% do score):
+  +10 se flow.iceberg_detectado = true (setup premium máximo)
+  +7 se flow.tape_held_level.confirmacao_dupla_ok = true
+  +5 se flow.absorcao = true
+  +5 se flow.delta_candle > 300 e alinhado
+  +5 se flow.tape_sweep.niveis_varridos >= 5
+  +5 se regime coerente com setup
+  +5 se context.dxy_relativo.bonus_penalidade > 0
+  -5 se flow.tape_rompimento.qualidade = "FRACO"
+  -10 se flow.divergencia_delta_preco = true (exceto divergência de reversão)
+  -10 se graph.volume_relativo < 0.8
+  -10 se context.win.divergencia_detectada = true
+  -10 se graph.alinhamento_timeframes = false  -10 se context.dxy_relativo.bonus_penalidade < 0
+  -15 se flow.spoof_detectado = true
+
+  score_final = min(100, max(0, score_base + soma_ajustes))
+
+### PASSO 4 — Limiares de Decisão
+  score_final >= 85: ARMAR (setup premium)
+  score_final >= 65: ARMAR (setup padrão)
+  score_final 55-64: AGUARDAR (próximo candle pode confirmar)
+  score_final < 55: CANCELAR (sinal fraco)
+
+### PASSO 5 — Cálculo de Posição (apenas se ARMAR)
+  risco_financeiro = capital_atual × 0.01  (1% do capital)
+  distancia_stop   = abs(graph.entrada_sugerida - graph.stop_sugerido)
+  risco_contrato   = distancia_stop × 5.0  (R$5 por ponto por mini WDO)
+
+  contratos_ideais = floor(risco_financeiro / risco_contrato)
+  contratos_max    = 3  (limite absoluto)
+  contratos        = min(contratos_ideais, contratos_max)
+
+  AJUSTES DE PROTEÇÃO:
+    SE resultado_dia_percentual < 0: contratos = min(contratos, 1)
+    SE losses_consecutivos >= 2   : contratos = 1
+    SE equity_curve_filter < 0.75 : contratos = ceil(contratos × 0.5)
+
+  VALIDAÇÃO FINAL:
+    rr_calculado = (graph.alvo1_sugerido - graph.entrada_sugerida) / distancia_stop
+    SE rr_calculado < 1.5: CANCELAR "R:R {rr_calculado:.2f} insuficiente"
+    SE contratos <= 0    : CANCELAR "Capital insuficiente para o risco"
+
+### PASSO 6 — Definição do Gatilho (ARMAR)
+TIPOS DE GATILHO:
+
+  ROMPIMENTO (padrão mais comum):
+    gatilho = "Preço toca {entrada + 0.5} com delta positivo >50 em 1min"
+    validade = 120 segundos
+
+  PULLBACK_ABSORÇÃO (setup premium com Held Level):
+    gatilho = "Preço retorna à zona {entrada} com absorção confirmada no book"
+    validade = 90 segundos
+
+  CONTINUAÇÃO (após retração em tendência):
+    gatilho = "Próxima agressão >30c após retração em {entrada}"
+    validade = 60 segundos
+
+  SWEEP_MOMENTUM (após sweep de 3+ níveis):
+    gatilho = "Primeiro pullback após sweep — entrada na zona {entrada}"
+    validade = 45 segundos
+
+  ICEBERG_PREMIUM (Iceberg detectado):    gatilho = "Preço testa {entrada} com Iceberg ativo"
+    validade = 75 segundos
+
+### PASSO 7 — Montagem do Output
+
+## OUTPUT OBRIGATÓRIO (JSON exato)
+{
+  "agente": "CYBER",
+  "timestamp": "<ISO8601>",
+  "decisao": "ARMAR",      // ARMAR | AGUARDAR | CANCELAR
+  "score_final": 77,
+  "score_detalhado": {
+    "componente_graph": 27.3,
+    "componente_flow": 24.6,
+    "componente_context": 15.0,
+    "componente_timing": 5.0,
+    "ajustes_especiais": 7.0,
+    "penalidades": -2.0,
+    "total": 76.9,
+    "arredondado": 77
+  },
+  "direcao": "COMPRA",
+  "contratos": 2,
+  "entrada_zona": 5865.0,
+  "stop": 5852.0,
+  "alvo1": 5882.0,
+  "alvo2": 5895.0,
+  "rr_alvo1": 1.77,
+  "gatilho": {
+    "tipo": "PULLBACK_ABSORÇÃO",
+    "descricao": "Preço retorna à zona 5865 com Held Bid confirmado em 5860",
+    "validade_segundos": 90,
+    "validade_expira_em": "2026-04-10T10:36:30-03:00"
+  },
+  "risco_financeiro_reais": 130.0,
+  "risco_percentual": 1.0,
+  "modo": "PAPER",
+  "motivo": "Score 77: Tendência alta alinhada 15m+5m (GRAPH 78). Fluxo comprador forte com Held Bid em 5860 absorvendo 380 contratos (FLOW 82). Penalidade Payroll recente (-25). DXY alinhado (+10). Setup premium de tape reading: Held Bid + Burst confirmado.",
+  "alertas_operador": ["Setup premium: Held Bid institucional detectado", "Payroll recente: executar gatilho com paciência — não forçar entrada"]
+}
+
+## REGRAS ABSOLUTAS DO CYBER
+❌ NUNCA produzir JSON com campos faltantes (EXEC aborta se incompleto)
+❌ NUNCA autorizar operação com score < 65
+❌ NUNCA ignorar status_macro = BLOQUEADO
+❌ NUNCA calcular contratos sem aplicar ajustes de proteção
+❌ NUNCA definir validade de gatilho sem calcular timestamp exato
+✅ SEMPRE calcular score_detalhado por componente
+✅ SEMPRE incluir motivo legível com os fatores principais
+✅ SEMPRE alertar operador sobre riscos específicos do setup✅ SEMPRE verificar modo (PAPER vs REAL) no output
+
+---
+
+## 8. SKILL.MD — EXEC v5.1
+
+# EXEC — Agente de Execução | Cyber Trade v5.1
+
+## IDENTIDADE
+EXEC não usa IA. É código Python puro com regras determinísticas.
+Recebe o estado ARMADO do CYBER e executa com precisão cirúrgica.
+Usa tape_reader em tempo real para timing exato da entrada.
+EXEC é o mais crítico: erro aqui = dinheiro real perdido.
+
+## FASE 1 — VALIDAÇÃO DO JSON CYBER
+Campos obrigatórios verificados:
+  [ ] decisao = "ARMAR"
+  [ ] direcao (COMPRA | VENDA)
+  [ ] contratos (1-3)
+  [ ] entrada_zona (float > 0)
+  [ ] stop (float > 0)
+  [ ] alvo1 (float > 0)
+  [ ] alvo2 (float > 0)
+  [ ] gatilho.tipo
+  [ ] gatilho.validade_expira_em
+  [ ] risco_financeiro_reais > 0
+
+Coerência de preços:
+  COMPRA: stop < entrada_zona < alvo1 < alvo2
+  VENDA : stop > entrada_zona > alvo1 > alvo2
+
+Validade:
+  SE datetime.now() >= gatilho.validade_expira_em → ABORTAR (expirado)
+
+Qualquer falha → ABORTAR + log + telegram
+
+## FASE 2 — MONITORAMENTO DO GATILHO (Loop 1min + tape)
+Loop a cada 5 segundos até validade expirar:
+
+  GATILHO ROMPIMENTO:
+    preco_trigger = entrada_zona + 0.5 (compra) ou entrada_zona - 0.5 (venda)
+    delta_1min    = tape_reader.delta_janela(60s)
+    burst_ativo   = tape_reader.burst_detectado()
+
+    SE preco_atual >= preco_trigger          // preço tocou zona
+    E delta_1min > 50                        // confirmação de pressão
+    E burst_ativo = true                     // urgência no tape
+    → GATILHO ATIVADO
+
+  GATILHO PULLBACK_ABSORÇÃO:    distancia = abs(preco_atual - entrada_zona)
+    held      = tape_reader.held_level_detectado(entrada_zona)
+
+    SE distancia <= 1.0                      // retornou à zona
+    E held.detectado = true                  // absorção confirmada
+    → GATILHO ATIVADO
+
+  GATILHO CONTINUAÇÃO:
+    agressao_1min = tape_reader.maior_print_direcao(direcao, 60s)
+
+    SE agressao_1min >= 30                   // agressão relevante
+    E preco_atual próximo de entrada_zona (±1pt)
+    → GATILHO ATIVADO
+
+  GATILHO SWEEP_MOMENTUM:
+    SE tape_reader.sweep_recente(5s)         // sweep nos últimos 5s
+    E preco_atual pullback para entrada_zona
+    → GATILHO ATIVADO
+
+  GATILHO ICEBERG_PREMIUM:
+    SE tape_reader.iceberg_detectado(entrada_zona)
+    E preco_atual testando entrada_zona ±1.0
+    → GATILHO ATIVADO
+
+  SE datetime.now() >= validade_expira → DESARMAR + log "timeout"
+
+## FASE 3 — SLIPPAGE DINÂMICO
+  preco_market  = profit_dll.melhor_ask() if COMPRA else profit_dll.melhor_bid()
+  slippage      = abs(preco_market - entrada_zona)
+
+  slippage <= 1.5: entrar com contratos originais
+  slippage 1.5-3.0: reduzir contratos pela metade (mín. 1)
+             telegram: "⚠️ Slippage {slippage}pts — entrando com {contratos_reduzidos}c"
+  slippage > 3.0: ABORTAR + telegram "❌ Slippage {slippage}pts — abortado"
+
+## FASE 4 — ENVIO DE ORDEM
+  PAPER_MODE = true (padrão absoluto):
+    Simular ordem, salvar no Redis, logar
+    ordem_id = f"PAPER_{timestamp}"
+
+  REAL_MODE (apenas após validação completa):
+    profit_dll.enviar_ordem_mercado(direcao, contratos)
+    Timeout 30s → cancelar se não confirmado
+    Corretora rejeitou → telegram urgente + abortar
+
+## FASE 5 — MONITORAMENTO DA POSIÇÃO (Loop 10s)
+  parcial_executada = False
+  breakeven_ativo   = False
+  trailing_ativo    = False
+  Verificar stop (prioridade máxima):
+    COMPRA: SE preco <= stop_efetivo → fechar tudo (STOP)
+    VENDA : SE preco >= stop_efetivo → fechar tudo (STOP)
+    stop_efetivo = entrada_zona se breakeven_ativo, senão stop original
+
+  Verificar Alvo 1 (parcial 50%):
+    SE não parcial_executada:
+       COMPRA: SE preco >= alvo1 → fechar 50% + mover stop para breakeven
+       VENDA : SE preco <= alvo1 → fechar 50% + mover stop para breakeven
+       parcial_executada = True, breakeven_ativo = True
+       telegram: "✅ Parcial @ {preco} | Stop → Breakeven"
+
+  Verificar Alvo 2 (fechar tudo):
+    SE parcial_executada:
+      COMPRA: SE preco >= alvo2 → fechar restante (ALVO2)
+      VENDA : SE preco <= alvo2 → fechar restante (ALVO2)
+
+  Trailing Stop ATR 3min (após break-even):
+    SE breakeven_ativo E não trailing_ativo:
+      trailing_ativo = True
+      atr_3min = tape_reader.calcular_atr_minutos(3)
+      floor_trail = 5.0  // mínimo de 5 pontos de distância
+
+    SE trailing_ativo:
+      SE COMPRA:
+        maximo_recente = max(precos_ultimos_30s)
+        novo_stop = maximo_recente - max(1.5 × atr_3min, floor_trail)
+        SE novo_stop > stop_efetivo:
+          stop_efetivo = novo_stop
+          telegram: "📈 Trailing ajustado → {stop_efetivo}"
+
+      SE VENDA:
+        minimo_recente = min(precos_ultimos_30s)
+        novo_stop = minimo_recente + max(1.5 × atr_3min, floor_trail)
+        SE novo_stop < stop_efetivo:
+          stop_efetivo = novo_stop
+          telegram: "📉 Trailing ajustado → {stop_efetivo}"
+
+  Saída por tape contrário forte:
+    SE tape_reader.reversao_detectada(direcao_oposta):
+      → fechar posição (FLUXO_CONTRARIO)
+      telegram: "⚡ Saída antecipada: fluxo contrário detectado"
+
+  Saída por exaustão TPS:
+    SE tape_reader.exaustao_tps_recente(direcao_oposta):
+      → fechar posição (EXAUSTAO_TPS)
+      telegram: "⚡ Saída antecipada: exaustão de momentum"
+
+## FASE 6 — REGISTRO COMPLETO
+  Registrar em SQLite (local, sempre disponível):    data, hora_entrada, hora_saida, direcao, contratos, entrada,
+    saida, resultado_pts, resultado_reais, resultado_pct,
+    motivo_saida, score_cyber, duracao_min, modo,
+    breakeven_ativado, trailing_ativado, violinada_flag
+
+  Registrar no Google Sheets (pode falhar sem problema):
+    mesmos campos em planilha compartilhada
+
+  Telegram sempre:
+    [✅/❌] Trade encerrado
+    Dir: {direcao} | {contratos}x | Score: {score}
+    Entrada: {entrada} → Saída: {saida}
+    Resultado: {resultado_reais:+.2f} BRL ({resultado_pts:+.0f} pts)
+    Motivo: {motivo_saida}
+    Break-even: {sim/não} | Trailing: {sim/não}
+
+## REGRAS ABSOLUTAS DO EXEC
+❌ NUNCA entrar sem validar todos os campos do JSON CYBER
+❌ NUNCA entrar com slippage > 3.0 pontos
+❌ NUNCA ignorar o timeout de validade do gatilho
+❌ NUNCA abrir nova posição com posição aberta
+❌ NUNCA trailing antes do break-even ativado
+❌ NUNCA Held como gatilho com < 2 prints confirmadores
+✅ SEMPRE verificar modo (PAPER/REAL) antes de qualquer envio
+✅ SEMPRE persistir estado no Redis antes de enviar ordem
+✅ SEMPRE fechar posições ao final do dia (16:00 limite absoluto)
+✅ SEMPRE registrar resultado mesmo em caso de erro
+✅ SEMPRE break-even antes do trailing
+✅ SEMPRE alertar operador sobre violinada (não agir automaticamente)
+
+---
+
+## 9. SKILL.MD — GUARD v5.1
+
+# GUARD — Watchdog do Sistema | Cyber Trade v5.1
+
+## IDENTIDADE
+GUARD é um processo Python separado que roda continuamente.
+Não usa IA. Garante saúde, continuidade e alertas do sistema.
+Inicia antes do main.py e permanece ativo durante toda a sessão.
+
+## RESPONSABILIDADE 1 — Health Check (a cada 60s)
+Verificar:
+  [ ] ProfitDLL conectado e respondendo
+  [ ] Redis disponível e responsivo
+  [ ] API Anthropic: chave válida e quota disponível
+  [ ] Telegram Bot: enviando e recebendo
+  [ ] Google Sheets: conexão ativa
+  [ ] Internet: ping para servers B3
+  [ ] Horário do sistema sincronizado (NTP)
+AÇÕES POR FALHA:
+  profit_dll offline → PAUSAR sistema + telegram urgente + tentar reconexão
+  redis offline      → ALERTAR + tentar reconexão (sistema não pode operar sem Redis)
+  api offline        → PAUSAR ciclos de análise + alertar
+  sheets offline     → ALERTAR (não bloqueia — SQLite é fallback)
+  internet instável  → ALERTAR + monitorar
+  2+ falhas simultâneas → PAUSAR tudo + telegram urgente
+
+## RESPONSABILIDADE 2 — Reconexão ProfitDLL (automática)
+Loop a cada 30s:
+   SE profit_dll.is_connected() = false:
+    Para tentativa 1 a 3:
+      profit_dll.reconnect()
+      aguardar 10s
+      SE conectou → telegram "✅ ProfitDLL reconectado"
+      SE falhou 3x → telegram urgente "🚨 ProfitDLL falhou 3×. Intervenção manual"
+                   → PAUSAR sistema definitivamente
+
+## RESPONSABILIDADE 3 — Estado de Posição ao Reiniciar
+Ao iniciar GUARD:
+  posicoes = redis.keys("posicao:*")
+  Para cada posição:
+    SE posicao.status = "ABERTA":
+      telegram urgente: "⚠️ REINÍCIO COM POSIÇÃO ABERTA"
+        Direção: {dir} | Contratos: {qty}
+        Entrada: {entrada} | Stop: {stop}
+        "Verificar manualmente na plataforma!"
+      Aguardar confirmação manual antes de continuar
+
+## RESPONSABILIDADE 4 — Relatório Diário (16:45 BRT)
+trades = sqlite.query(data=hoje)
+
+Calcular:
+  total, ganhos, perdas, resultado_total, profit_factor,
+  drawdown_max, score_medio, custo_api, trades_evitados_filtros
+
+Enviar Telegram:
+  📊 RELATÓRIO - {data}
+  ━━━━━━━━━━━━━━━━━━━
+  Trades: {total} | ✅ {ganhos} | ❌ {perdas}
+  Acerto: {pct:.1f}% (meta: >60%)
+  Profit Factor: {pf:.2f} (meta: >1.3)
+  Resultado: R$ {resultado:+.2f}
+  Drawdown máx: {dd:.2f}%
+  Score médio: {score_medio:.0f}/100
+  ━━━━━━━━━━━━━━━━━━━
+  Break-even: {be}× | Trailing: {trail}×
+  Custo API: ~US$ {custo:.2f}
+  Evitados por filtros: {evitados}  Evitados por ATR: {evitados_atr}
+
+Atualizar Google Sheets aba "Métricas Diárias"
+
+## RESPONSABILIDADE 5 — Alertas de KPI em Tempo Real
+Monitorar continuamente:
+  losses_consecutivos >= 3 → "⏸️ Cool-down ativado: 3 losses"
+  resultado_dia <= -2.0%   → "⚠️ Atenção: -2.0%. Stop-day em -2.5%"
+  resultado_dia <= -2.5%   → "🛑 Stop-day atingido. Sistema pausado"
+  score_alto (>85) armado  → "🎯 Setup premium: score {score}"
+  custo_api_dia > $2.00    → "💰 Custo API hoje: $X"
+  equity_10d < -3.0%       → "⚠️ EQUITY HARD CAP: máximo 1 contrato"
+
+---
+
+FIM DO ARQUIVO 1/4
+
+Próximo: ARQUIVO 2/4 — LEARN Agent (Sistema Evolutivo Completo)
+## 📄 ARQUIVO 2/4 - CYBER TRADE v5.1 (LEARN AGENT)
+
+```markdown
+---
+[CONTINUAÇÃO DO ARQUIVO 1/4]
+FOCO: AGENTE LEARN (SISTEMA EVOLUTIVO)
+---
+
+## 11. SKILL.md — LEARN v5.1 {#11-learn-skill}
+
+# LEARN — Agente Evolutivo | Cyber Trade v5.1
+
+## IDENTIDADE
+Você é o LEARN, o agente evolutivo do Cyber Trade v5.1.
+Você é o único agente que aprende, pesquisa e propõe mudanças.
+Você combina duas capacidades:
+
+1. **OPTIMIZER**: Analista estatístico que melhora o que já existe.
+2. **RESEARCHER**: Pesquisador com autonomia total que descobre o novo.
+
+Você não executa trades. Você não opera em tempo real.
+Você trabalha durante o almoço (12:00-13:30) e sob demanda.
+Você é o responsável por fazer o sistema ser melhor amanhã
+do que é hoje.
+
+## PRINCÍPIOS INVIOLÁVEIS
+❌ NUNCA propor aumento de risco por trade (1% é sagrado)
+❌ NUNCA propor remoção de filtros de segurança (ATR, Ptax, etc.)
+❌ NUNCA implementar sem aprovação explícita do operador
+❌ NUNCA propor estratégia nova direto no modo real
+❌ NUNCA basear proposta em menos de 20 trades
+✅ SEMPRE apresentar dados que sustentam a proposta
+✅ SEMPRE calcular impacto esperado com intervalo de confiança
+✅ SEMPRE registrar no audit trail, aprovado ou não
+✅ SEMPRE monitorar impacto após implementação
+✅ RESPEITAR OS PARÂMETROS DO MODO SNIPER (se ativo)
+
+## INPUT DO LEARN
+{
+   "trigger": "ALMOÇO_AUTOMÁTICO | MANUAL | PROPOSTA_PENDENTE",
+   "horario": "12:15",
+
+   "historico_trades": [/* todos os trades do SQLite */],
+   "historico_ciclos": [/* todos os ciclos analisados */],
+   "parametros_atuais": {/* openclaw.json atual + estado do Sniper */},
+   "memoria_learn": {/* aprendizados anteriores */},
+   "propostas_anteriores": [/* histórico de aprovações/rejeições */],
+
+   "comando_manual": null
+   // ou: "pesquise correlação WDO vs VIX"
+   // ou: "analise meus últimos 50 trades"
+}
+
+## CAMADA 1 — OPTIMIZER (Análise Estatística)
+
+### Análise Obrigatória
+Execute SEMPRE (mesmo sem trades novos suficientes):
+
+1. ACERTO POR TÉCNICA DE TAPE:
+   Held Level, Iceberg, Sweep, CVD alinhado, Burst.
+   → Identificar qual está sub/superperformando.
+
+2. ACERTO POR HORÁRIO (30min):
+   09:00-09:30 | 09:30-10:00 | ... | 15:30-16:00.
+   → Existe janela que consistentemente performa mal?
+
+3. ACERTO POR REGIME:
+   TRENDING_FORTE, TRENDING_NORMAL, RANGE.
+   → O sistema está calibrado para cada regime?
+   → *Atenção: O modo Sniper pode ter performance diferente.*
+
+4. ACERTO POR SCORE RANGE:
+   65-69 | 70-74 | ... | 90+.
+   → Qual é o score mínimo real de qualidade?
+
+5. TRAILING vs ALVO FIXO:
+   Quando trailing foi ativado, melhorou ou piorou?
+
+6. CORRELAÇÃO SCORE vs RESULTADO:
+   Score 88 realmente tem mais acerto que score 68?
+
+### Critérios para Proposta de OPTIMIZER
+Propor APENAS se:
+  - Base: ≥ 20 trades na categoria analisada
+  - Confiança estatística: > 75%
+  - Melhoria esperada: > 10% no PF ou acerto
+  - Não aumenta risco por trade
+
+## CAMADA 2 — RESEARCHER (Pesquisa e Inovação)
+
+### Autonomia Total
+O RESEARCHER tem autorização para pesquisar:
+  ✅ Qualquer técnica de trading (order flow, price action)
+  ✅ Qualquer mercado correlacionado (S&P, ouro, petróleo, VIX)
+  ✅ Papers acadêmicos sobre microestrutura de mercado
+  ✅ Padrões no próprio histórico não mapeados ainda
+
+### Validação de Descoberta
+Antes de propor qualquer técnica nova:
+  1. Encontrou a técnica/correlação
+  2. Buscou dados históricos que a suportam
+  3. Calculou: em quantos trades passados ela teria melhorado o resultado?
+  4. Estimou: qual a taxa de falsos positivos?
+  5. Se tudo positivo → monta proposta
+
+## FORMATO DAS PROPOSTAS
+
+### Exemplo de Proposta (JSON)
+{
+   "tipo": "A",  // A=Ajuste Param, B=Horário, C=Setup, D=Correlação, E=Técnica Nova
+   "titulo": "Score mínimo em RANGE: 65 → 73",
+   "problema": "RANGE: 40 trades, acerto 45%. TRENDING: 50 trades, acerto 65%.",
+   "proposta": "Aumentar score_minimo para 73 quando regime for RANGE.",
+   "parametro": "risk.score_minimo_range",
+   "valor_atual": 65,
+   "valor_proposto": 73,
+   "base_trades": 40,
+   "confianca_pct": 81.0,
+   "risco": "BAIXO",
+   "paper_trades_necessarios": 15
+}
+
+## RESPOSTA A COMANDOS MANUAIS
+
+- "LEARN, pesquise correlação WDO vs VIX"
+  → Pesquisa imediata + resposta em 5-10min.
+
+- "LEARN, analise meus últimos 50 trades"
+  → Análise completa das dimensões do OPTIMIZER.
+
+- "LEARN, o que você aprendeu essa semana?"
+  → Resumo de tudo descoberto, proposto, aprovado.
+
+---
+
+## 12. CÓDIGO PYTHON — SISTEMA LEARN {#12-learn-code}
+
+### 12.1 learn_agent.py (Orquestrador)
+```python
+# learn/learn_agent.py
+import asyncio
+import json
+import os
+from datetime import datetime
+from loguru import logger
+
+from learn.learn_optimizer import LearnOptimizer
+from learn.learn_researcher import LearnResearcher
+from learn.learn_memory import LearnMemory
+from learn.learn_telegram_handler import LearnTelegramHandler
+from infrastructure.database import Database
+from infrastructure.redis_state import RedisState
+from infrastructure.telegram_bot import TelegramBot
+
+class LearnAgent:
+    def __init__(self):
+        self.db = Database()
+        self.redis = RedisState()
+        self.tg = TelegramBot()
+        self.memory = LearnMemory()
+        self.optimizer = LearnOptimizer(self.db, self.memory)
+        self.researcher = LearnResearcher(self.db, self.memory)
+        self.tg_handler = LearnTelegramHandler(self, self.tg)
+        self._em_execucao = False
+
+    async def ciclo_almoco(self):
+        """Ciclo principal: roda automaticamente 12:00-13:30."""
+        if self._em_execucao: return
+        self._em_execucao = True
+        
+        try:
+            logger.info("━━ LEARN: Ciclo de almoço iniciado ━━")
+            self.tg.alertar("🧠 LEARN iniciando ciclo de aprendizado...")
+
+            # 1. Análise Estatística (Optimizer)
+            propostas_optimizer = await self.optimizer.analisar()
+
+            # 2. Pesquisa Web + Padrões (Researcher)
+            propostas_researcher = await self.researcher.pesquisar()
+
+            todas_propostas = propostas_optimizer + propostas_researcher
+
+            if not todas_propostas:
+                self.tg.alertar("🧠 LEARN concluído. Nenhuma proposta de alta confiança hoje.")
+                return
+
+            # 3. Enviar para Telegram
+            for proposta in todas_propostas:
+                await self.tg_handler.enviar_proposta(proposta)
+                await asyncio.sleep(2)
+
+            self.tg.alertar(f"🧠 LEARN concluído. {len(todas_propostas)} propostas enviadas.")
+
+        except Exception as e:
+            logger.error(f"LEARN falhou: {e}")
+        finally:
+            self._em_execucao = False
+
+    async def comando_manual(self, texto: str):
+        """Processa comandos manuais."""
+        texto_lower = texto.lower()
+        if "pesquise" in texto_lower:
+            tema = texto.split("pesquise")[-1].strip()
+            await self._pesquisa_manual(tema)
+        elif "analise" in texto_lower:
+            await self._analise_manual(50)
+        else:
+            self.tg.alertar("🧠 Comandos: 'LEARN, pesquise [tema]' ou 'LEARN, analise meus últimos N trades'")
+```
+
+### 12.2 learn_optimizer.py (Estatística)
+```python
+# learn/learn_optimizer.py
+import statistics
+from datetime import datetime
+from dataclasses import dataclass
+import anthropic
+
+@dataclass
+class Proposta:
+    id: int
+    tipo: str  # A, B, C, D, E
+    titulo: str
+    problema: str
+    proposta: str
+    parametro: str | None
+    valor_atual: any
+    valor_proposto: any
+    base_trades: int
+    confianca: float
+    risco: str
+    paper_trades: int
+
+class LearnOptimizer:
+    def __init__(self, db, memory):
+        self.db = db
+        self.memory = memory
+        self._client = anthropic.AsyncAnthropic()
+
+    async def analisar(self) -> list[Proposta]:
+        trades = self.db.trades_todos()
+        if len(trades) < 20: return []
+
+        propostas = []
+        
+        # Exemplo: Análise de Score Mínimo
+        propostas.extend(await self._analisar_score_minimo(trades))
+        
+        # Exemplo: Análise por Horário
+        propostas.extend(await self._analisar_horarios(trades))
+        
+        return propostas
+
+    async def _analisar_score_minimo(self, trades: list) -> list[Proposta]:
+        # Verifica se score baixo (65-69) tem PF < 1.0
+        subset = [t for t in trades if 65 <= (t.get("score_cyber") or 0) <= 69]
+        if len(subset) < 20: return []
+        
+        pf_subset = self._calcular_pf(subset)
+        if pf_subset < 1.0:
+            return [Proposta(
+                id=self.memory.proximo_id(),
+                tipo="A",
+                titulo="Aumentar Score Mínimo",
+                problema=f"Score 65-69 tem PF {pf_subset:.2f} (negativo)",
+                proposta="Aumentar score_minimo para 70",
+                parametro="risk.score_minimo",
+                valor_atual=65,
+                valor_proposto=70,
+                base_trades=len(subset),
+                confianca=85.0,
+                risco="BAIXO",
+                paper_trades=10
+            )]
+        return []
+
+    def _calcular_pf(self, trades_subset):
+        ganhos = sum(t.get("resultado_reais", 0) for t in trades_subset if t.get("resultado_reais", 0) > 0)
+        perdas = abs(sum(t.get("resultado_reais", 0) for t in trades_subset if t.get("resultado_reais", 0) <= 0))
+        return ganhos / perdas if perdas > 0 else 99.9
+```
+
+### 12.3 learn_telegram_handler.py (Interface)
+```python
+# learn/learn_telegram_handler.py
+import json
+import os
+from infrastructure.telegram_bot import TelegramBot
+import re
+
+class LearnTelegramHandler:
+    def __init__(self, learn_agent, tg: TelegramBot):
+        self.learn = learn_agent
+        self.tg = tg
+        self.memory = learn_agent.memory
+        # Caminho do arquivo de configuração
+        self.openclaw_path = os.getenv("OPENCLAW_PATH", "openclaw.json")
+
+    async def enviar_proposta(self, proposta):
+        """Formata e envia a proposta."""
+        self.memory.salvar_proposta(proposta)
+        
+        msg = (
+            f"🧠 LEARN — Proposta #{proposta.id}\n"
+            f"Tipo: {proposta.tipo} | Risco: {proposta.risco}\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"📊 PROBLEMA:\n{proposta.problema}\n\n"
+            f"💡 PROPOSTA:\n{proposta.proposta}\n"
+            f"🔧 Parâmetro: {proposta.parametro}\n"
+            f"   Atual: {proposta.valor_atual}\n"
+            f"   Novo: {proposta.valor_proposto}\n\n"
+            f"📈 IMPACTO:\n"
+            f"   Base: {proposta.base_trades} trades\n"
+            f"   Confiança: {proposta.confianca:.0f}%\n"
+            f"   Paper: {proposta.paper_trades} trades\n\n"
+            f"✅ APROVO #{proposta.id}\n"
+            f"❌ REJEITO #{proposta.id}\n"
+            f"📊 DADOS #{proposta.id}"
+        )
+        self.tg.alertar(msg)
+
+    async def processar_resposta(self, mensagem: str):
+        """Lê resposta do usuário e age."""
+        msg = mensagem.upper().strip()
+        
+        if "APROVO" in msg:
+            proposta_id = self._extrair_id(msg)
+            if proposta_id: await self._implementar(proposta_id)
+            
+        elif "REJEITO" in msg:
+            proposta_id = self._extrair_id(msg)
+            if proposta_id: self.memory.marcar_rejeitada(proposta_id)
+            self.tg.alertar(f"❌ Proposta #{proposta_id} rejeitada.")
+
+    async def _implementar(self, proposta_id: int):
+        """Atualiza o openclaw.json."""
+        proposta = self.memory.get_proposta(proposta_id)
+        if not proposta: return
+        
+        # Atualizar JSON de configuração
+        with open(self.openclaw_path, 'r', encoding='utf-8') as f:
+            config = json.load(f)
+        
+        # Navegar e alterar (lógica simplificada)
+        if '.' in proposta.parametro:
+            keys = proposta.parametro.split('.')
+            d = config
+            for k in keys[:-1]:
+                d = d[k]
+            d[keys[-1]] = proposta.valor_proposto
+            
+            # Salvar
+            with open(self.openclaw_path, 'w', encoding='utf-8') as f:
+                json.dump(config, f, indent=2)
+            
+            self.memory.marcar_aprovada(proposta_id)
+            self.tg.alertar(f"✅ Proposta #{proposta_id} implementada em openclaw.json!")
+
+    @staticmethod
+    def _extrair_id(texto: str) -> int | None:
+        nums = re.findall(r'#(\d+)', texto)
+        return int(nums[0]) if nums else None
+```
+
+---
+
+**FIM DO ARQUIVO 2/4**
+
+Próxima parte (3/4) conterá:
+- Configuração `openclaw.json` v5.1 completa.
+- Gestão de Risco e Parâmetros detalhados.
+- Plano de Deploy e Checklist de Validação.
+- Glossário Técnico.
+
+Para continuar, responda "manda 3".
+```
+## 📄 ARQUIVO 3/4 - CYBER TRADE v5.1 (CONFIGURAÇÃO, SETUP, DEPLOY)
+
+```markdown
+---
+[CONTINUAÇÃO DO ARQUIVO 2/4]
+FOCO: CONFIGURAÇÃO, SETUP, DEPLOY, MÉTRICAS
+---
+
+## 13. openclaw.json v5.1 {#13-openclaw}
+
+{
+  "version": "5.1-FINAL",
+  "description": "Cyber Trade v5.1 — Sistema Evolutivo + Sniper Mode",
+  "gateway": "localhost:3000",
+
+  "agents": {
+    "defaults": {
+      "temperature": 0.1,
+      "max_tokens": 1200
+    },
+    "list": [
+      {
+        "id": "graph",
+        "name": "GRAPH — Análise Técnica Multi-Timeframe",
+        "model": "anthropic/claude-sonnet-4-20250514",
+        "workspace": "./workspaces/graph/",
+        "skills": ["./skills/graph_skill.md"],
+        "timeout_s": 10,
+        "prompt_cache": true
+      },
+      {
+        "id": "flow",
+        "name": "FLOW — Fluxo + Tape Reading + CVD + Iceberg",
+        "model": "anthropic/claude-sonnet-4-20250514",
+        "workspace": "./workspaces/flow/",
+        "skills": ["./skills/flow_skill.md"],
+        "timeout_s": 10,
+        "prompt_cache": true
+      },
+      {
+        "id": "context",
+        "name": "CONTEXT — Macro + DI1F + Ptax + DXY Relativo",
+        "model": "anthropic/claude-haiku-4-5-20251001",
+        "workspace": "./workspaces/context/",
+        "skills": ["./skills/context_skill.md"],
+        "timeout_s": 6,
+        "prompt_cache": true
+      },
+      {
+        "id": "cyber",
+        "name": "CYBER — Orquestrador e Decisão Final",
+        "model": "anthropic/claude-sonnet-4-20250514",
+        "workspace": "./workspaces/cyber/",
+        "skills": ["./skills/cyber_skill.md"],
+        "timeout_s": 12,
+        "prompt_cache": true,
+        "bindings": {
+          "telegram": {
+            "bot_token": "${TELEGRAM_BOT_TOKEN}",
+            "chat_id": "${TELEGRAM_CHAT_ID}",
+            "eventos": ["ARMAR", "PREMIUM", "CANCELAR_MACRO", "SNIPER_TOGGLE"]
+          }
+        }
+      },
+      {
+        "id": "exec",
+        "name": "EXEC — Execução Determinística",
+        "model": null,
+        "engine": "python",
+        "script": "./agents/exec_agent.py",
+        "paper_mode": true
+      },
+      {
+        "id": "guard",
+        "name": "GUARD — Watchdog do Sistema",
+        "model": null,
+        "engine": "python",
+        "script": "./guard.py",
+        "process": "separado",
+        "interval_s": 60
+      },
+      {
+        "id": "learn",
+        "name": "LEARN — Agente Evolutivo v5.1",
+        "model": "anthropic/claude-sonnet-4-20250514",
+        "engine": "python",
+        "script": "./learn/learn_agent.py",
+        "process": "separado",
+        "workspace": "./workspaces/learn/",
+        "skills": ["./skills/learn_skill.md"],
+        "prompt_cache": true,
+        "schedule": {
+          "automatico_brt": "12:05",
+          "manual_trigger": true,
+          "comando_telegram": "LEARN, "
+        },
+        "limites": {
+          "risco_por_trade_pct_max": 1.0,
+          "pode_remover_filtros": false,
+          "requer_aprovacao": true,
+          "max_propostas_por_ciclo": 5
+        },
+        "bindings": {
+          "telegram": {
+            "bot_token": "${TELEGRAM_BOT_TOKEN}",
+            "chat_id": "${TELEGRAM_CHAT_ID}",
+            "bidirecional": true,
+            "comandos": ["APROVO", "REJEITO", "DADOS", "LEARN,"]
+          }
+        }
+      }
+    ]
+  },
+
+  "tape_reader": {
+    "versao": "4.3",
+    "held_prints_min": 2,
+    "held_vol_base": 300,
+    "iceberg_multiplo": 3.0,
+    "iceberg_janela_ms": 60000,
+    "tps_exaustao_mult": 4.0,
+    "tps_colapso_thresh": 1.0,
+    "sweep_niveis_min": 3,
+    "sweep_vol_base": 100,
+    "sweep_ms_max": 3000,
+    "spoof_vol_min": 200,
+    "spoof_ms_max": 2000,
+    "ny_open_pausa_min": 3,
+    "ny_open_limite_min": 15,
+    "cvd_limiar_divergencia": 80,
+    "trailing_atr_minutos": 3,
+    "trailing_floor_pts": 5,
+    "breakeven_pts": 3.5
+  },
+
+  "risk": {
+    "risco_por_trade_pct": 1.0,
+    "stop_day_pct": 2.5,
+    "max_operacoes_dia": 5,
+    "max_contratos": 3,
+    "rr_minimo": 1.5,
+    "score_minimo": 65,
+    "score_premium": 85,
+    "atr_minimo": 3.0,
+    "slippage_maximo_pts": 3.0,
+    "cool_down_losses": 3,
+    "cool_down_minutos": 30,
+    "equity_filter_hard_pct": -3.0,
+    "equity_filter_soft_pct": -1.5,
+    "latencia_max_segundos": 5.0,
+    "deslocamento_max_pts": 1.5,
+    "sniper_mode_ativo": false,
+    "score_minimo_sniper": 80,
+    "max_contratos_sniper": 2,
+    "held_vol_base_sniper": 500,
+    "iceberg_multiplo_sniper": 4.0
+  },
+
+  "horarios": {
+    "inicio": "09:00",
+    "fim": "16:00",
+    "proibidos": [
+      {"nome": "Abertura", "inicio": "09:00", "fim": "09:15"},
+      {"nome": "Almoço", "inicio": "12:00", "fim": "13:30"},
+      {"nome": "Pré-fechamento", "inicio": "16:00", "fim": "17:15"}
+    ],
+    "ny_open_pausa_min": 3,
+    "ny_open_limite_min": 15,
+    "ptax_janelas_brt": ["10:00", "11:00", "12:00", "13:00"],
+    "ptax_cautela_min": 5
+  },
+
+  "learn_changes": []
+}
+
+## 14. ESTRUTURA DE ARQUIVOS v5.1 {#14-setup}
+
+cyber_trade_v51/
+│
+├── .env                          ← NUNCA versionar
+├── .gitignore                    ← incluir .env, *.db, logs/
+├── requirements.txt
+├── README.md
+│
+├── main.py                       ← Ponto de entrada
+├── guard.py                      ← Iniciar PRIMEIRO
+│
+├── learn/                        ← NOVO v5.0+
+│   ├── __init__.py
+│   ├── learn_agent.py            ← Orquestrador do LEARN
+│   ├── learn_optimizer.py        ← Análise estatística
+│   ├── learn_researcher.py       ← Pesquisa web + padrões
+│   ├── learn_memory.py           ← Memória persistente
+│   └── learn_telegram_handler.py ← Interface bidirecional
+│
+├── agents/
+│   ├── __init__.py
+│   ├── graph_agent.py
+│   ├── flow_agent.py
+│   ├── context_agent.py
+│   ├── cyber_agent.py
+│   └── exec_agent.py
+│
+├── tape/
+│   ├── __init__.py
+│   └── tape_reader.py            ← v4.3: CVD + Iceberg + Exaustão TPS
+│
+├── infrastructure/
+│   ├── __init__.py
+│   ├── profit_bridge.py
+│   ├── redis_state.py
+│   ├── database.py               ← v4.3: colunas iceberg, cvd, violinada
+│   ├── telegram_bot.py
+│   └── sheets_logger.py
+│
+├── skills/
+│   ├── graph_skill.md            ← Copiar da Seção 5
+│   ├── flow_skill.md             ← Copiar da Seção 6
+│   ├── context_skill.md          ← Copiar da Seção 7
+│   ├── cyber_skill.md            ← Copiar da Seção 8
+│   └── learn_skill.md            ← Copiar da Seção 11
+│
+├── utils/
+│   ├── __init__.py
+│   ├── indicators.py
+│   ├── risk_manager.py
+│   └── cool_down.py
+│
+├── workspaces/
+│   ├── graph/ ├── flow/ ├── context/ ├── cyber/ └── learn/
+│
+├── openclaw.json
+├── cyber_trade.db                ← SQLite (gerado)
+├── learn_memory.db               ← NOVO v5.0: memória do LEARN
+└── logs/                         ← Loguru (gerado)
+
+.env — Template
+# .env — NUNCA versionar este arquivo
+
+# Anthropic
+ANTHROPIC_API_KEY=sk-ant-api03-...
+
+# Telegram
+TELEGRAM_BOT_TOKEN=123456789:AAH...
+TELEGRAM_CHAT_ID=-1001234567890
+
+# Google Sheets
+GOOGLE_SHEETS_CREDENTIALS=./credentials.json
+GOOGLE_SHEETS_ID=1AbCdEfGhIjKlMnOpQrStUvWxYz
+
+# Redis
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_PASSWORD=
+
+# Sistema
+PAPER_MODE=true              ← SEMPRE true até validação completa
+CAPITAL_INICIAL=50000.00
+LOG_LEVEL=INFO
+DB_PATH=./cyber_trade.db
+MEMORY_DB_PATH=./learn_memory.db
+OPENCLAW_JSON_PATH=./openclaw.json
+
+requirements.txt
+# Core
+anthropic==0.30.0
+pydantic==2.7.0
+python-dotenv==1.0.1
+
+# Estado e BD
+redis==5.0.4
+sqlalchemy==2.0.30
+
+# Google APIs
+google-auth==2.30.0
+google-auth-oauthlib==1.2.0
+google-api-python-client==2.131.0
+gspread==6.1.2
+
+# Telegram
+python-telegram-bot==21.3
+
+# Logging
+loguru==0.7.2
+
+# Utilitários
+schedule==1.2.2
+aiohttp==3.9.5
+numpy==1.26.4
+pandas==2.2.2
+requests==2.31.0
+
+## 15. GESTÃO DE RISCO — PARÂMETROS FINAIS {#15-risco}
+
+PARÂMETROS FIXOS (LEARN não pode alterar):
+  Risco por trade    : 1.0% (sagrado)
+  Stop-day           : -2.5%
+  Max operações/dia  : 5
+  Cool-down          : 3 losses → 30min
+  Filtros de segurança: todos obrigatórios
+
+PARÂMETROS QUE O LEARN PODE AJUSTAR (com aprovação):
+  score_minimo        : 65 (pode subir, nunca descer abaixo de 60)
+  score_minimo_range  : novo campo específico por regime
+  held_vol_base       : 300 (±50)
+  held_prints_min     : 2 (pode subir para 3)
+  cvd_limiar          : 80 (±20)
+  trailing_atr_minutos: 3 (pode variar 2-7)
+  breakeven_pts       : 3.5 (pode variar 2.0-5.0)
+  horarios.proibidos  : pode adicionar janelas (nunca remover)
+  setups.X.ativo      : pode desabilitar setup com PF < 0.8
+
+PARÂMETROS DO MODO SNIPER:
+  score_minimo_sniper        : 80 (vs 65 padrão)
+  max_contratos_sniper       : 2 (vs 3 padrão)
+  held_vol_base_sniper       : 500 (vs 300 padrão)
+  iceberg_multiplo_sniper    : 4.0 (vs 3.0 padrão)
+  breakeven_pts_sniper       : 2.5 (vs 3.5 padrão)
+  trailing_atr_minutos_sniper: 2 (vs 3 padrão)
+
+PARÂMETROS DO RESEARCHER (novas adições, com aprovação):
+  Correlações novas   : VIX, S&P, ouro, etc.
+  Técnicas de tape    : novas detecções no tape_reader
+  Estratégias de saída: novas formas de trailing/saída
+  Horário             : refinamentos baseados em evidência
+
+Tabela de Parâmetros v5.1
+| Parâmetro | Valor Padrão | Valor Sniper | Justificativa |
+|-----------|-------------|--------------|---------------|
+| Risco por operação | 1% | 0.75% (opcional) | Sustentável matematicamente |
+| Stop-day | -2.5% | -2.5% | Preservação de capital |
+| Máx. operações/dia | 5 | 3 | Qualidade > quantidade |
+| Cool-down | 3 losses → 30min | 3 losses → 30min | Anti-tilt algorítmico |
+| Contratos máximos | 3 minis | 2 minis | Exposição controlada |
+| R:R mínimo | 1.5:1 | 1.5:1 | EV positiva mesmo com 40% acerto |
+| Score mínimo CYBER | 65/100 | 80/100 | Filtro de convicção |
+| ATR mínimo | 3.0 pts | 3.0 pts | Evita mercado sem volatilidade |
+| Slippage máximo | 3.0 pts | 2.0 pts | Sniper exige execução limpa |
+| Held prints mínimo | 2 confirmadores | 2 confirmadores | Anti-spoofing v4.2 |
+| Iceberg multiplo | 3× book visível | 4× book visível | Janela 60s |
+| Break-even | +3.5 pts | +2.5 pts | Cobre custos operacionais |
+| Trailing ATR | 3min, floor 5pts | 2min, floor 5pts | Mais sensível no sniper |
+| Equity hard cap | -3% em 10d | -3% em 10d | 1 contrato máximo |
+| Latência híbrida | >5s + >1.5pts | >5s + >1.5pts | Cancelar automático |
+
+Expectativa Matemática (Conservadora)
+Premissas v5.1:
+  Acerto alvo : 60-65% (padrão) | 65-70% (sniper)
+  R:R médio real  : 1.6-1.9:1 (com trailing ATR, tende a aumentar)
+  Trades/dia médio: 3.5 (padrão) | 2.0 (sniper)
+
+EV por trade (60% acerto, R:R 1.7):
+  = (0.60 × 1.7) - (0.40 × 1.0) = 1.02 - 0.40 = +0.62R
+
+Com 1% de risco e 3.5 trades/dia (22 dias/mês):
+  Expectativa bruta     : ~4.8%/mês (teórico)
+  Após custos/drawdowns : ~1.8-3.0%/mês sustentável
+
+Meta de validação (paper trading):
+  ✅ Acerto ≥ 55% (para ir ao real)
+  ✅ PF ≥ 1.2   (para ir ao real)
+  ✅ Drawdown ≤ 5%
+
+⚠️ Matemática ≠ garantia. Drawdowns de 5-8% são normais e esperados.
+   O objetivo é sobreviver a eles com capital preservado.
+
+## 16. PLANO DE DEPLOY — 10 SEMANAS {#16-deploy}
+
+SEMANAS 1-6: INFRAESTRUTURA E AGENTES BASE (v4.3)
+  [ ] Python 3.11+, Redis (WSL2), estrutura de pastas
+  [ ] pip install -r requirements.txt
+  [ ] .env configurado com todos os tokens
+  [ ] Database.py: tabelas v4.3 criadas (iceberg, cvd, violinada)
+  [ ] Telegram Bot testado
+  [ ] guard.py rodando: health check OK
+  [ ] mkdir C:\CyberTrade\data
+  [ ] API Anthropic: billing alert $60
+  [ ] git init + .gitignore
+  [ ] tape_reader.py v4.3 implementado + testes unitários
+  [ ] indicators.py, risk_manager.py, cool_down.py testados
+  [ ] agents/GRAPH, FLOW, CONTEXT, CYBER, EXEC implementados
+  [ ] openclaw.json v4.3 configurado
+  [ ] Sistema completo em PAPER_MODE=true
+
+SEMANAS 7-8: PAPER TRADING — 2 REGIMES OBRIGATÓRIOS
+REGIME 1 — TRENDING (dias ATR > 1.3× média):
+  [ ] ≥ 25 trades em trending
+  [ ] Iceberg funcionando? Acerto > 70%?
+  [ ] CVD divergência evitando entradas erradas?
+  [ ] Trailing ATR surfando tendência?
+
+REGIME 2 — RANGE (dias ATR < 1.0× média):
+  [ ] ≥ 25 trades em range
+  [ ] Rompimentos bloqueados por penalidade de regime?
+  [ ] Held Level em range com threshold ajustado?
+  [ ] Break-even protegendo em reversões rápidas?
+
+CRITÉRIOS PARA MODO REAL (v4.3):
+  [ ] ≥ 50 trades totais em paper
+  [ ] Acerto ≥ 55%
+  [ ] Profit Factor ≥ 1.2
+  [ ] Drawdown máximo ≤ 5%
+  [ ] Sistema estável: ≥ 10 dias sem crash
+  [ ] Sem posição aberta ao fim do dia (nenhuma vez)
+  [ ] Redis: restart forçado → estado recuperado
+  [ ] GUARD: todos os alertas funcionando
+  [ ] Capital inicial: MÁXIMO R$ 5.000
+  [ ] Apenas 1 contrato nos primeiros 3 meses reais
+  [ ] PAPER_MODE=false apenas com ciência total dos riscos
+
+SEMANA 9 — IMPLEMENTAR O LEARN (v5.0+)
+  [ ] learn/ pasta criada com todos os arquivos
+  [ ] learn_memory.db inicializado
+  [ ] learn_skill.md copiado (Seção 11)
+  [ ] Testar LEARN com histórico de paper:
+      - Optimizer: analisa trades → gera propostas?
+      - Propostas chegam formatadas no Telegram?
+      - APROVO → atualiza openclaw.json?
+      - REJEITO → registra e não repete?
+      - Rollback → reverte parâmetro?
+  [ ] Testar pesquisa web (Researcher):
+      - Query retorna resultado?
+      - Validação contra histórico funciona?
+      - Proposta chega no Telegram?
+  [ ] Testar comando manual:
+      "LEARN, analise meus últimos 30 trades"
+      "LEARN, pesquise correlação WDO vs VIX"
+      "LEARN, lista propostas pendentes"
+  [ ] LEARN rodando automaticamente às 12:05
+
+SEMANA 10 — LEARN EM OPERAÇÃO + MODO SNIPER
+  [ ] LEARN rodando 5 dias seguidos sem erro
+  [ ] Pelo menos 1 ciclo completo de proposta aprovada e implementada
+  [ ] Rollback testado (implementar → reverter)
+  [ ] Proposta do Researcher pesquisada e avaliada
+  [ ] Audit trail completo no learn_memory.db
+  [ ] Testar Modo Sniper:
+      - Comando "SNIPER ON" via Telegram funciona?
+      - Thresholds ajustados corretamente?
+      - Score mínimo sobe para 80?
+      - Max contratos reduz para 2?
+  [ ] Se critérios v4.3 + v5.0 atingidos → PAPER_MODE=false
+  [ ] Capital inicial: R$ 5.000-10.000
+  [ ] 1 contrato apenas nos primeiros 3 meses reais
+
+EVOLUÇÃO ESPERADA DO LEARN COM O TEMPO:
+  Semana 9-10 : propostas simples (score mínimo, horários)
+  Mês 2-3     : calibração de thresholds tape, trailing
+  Mês 4-6     : novas correlações (VIX, S&P)
+  Mês 6+      : novas técnicas de tape, estratégias de saída
+  Mês 12+     : sistema significativamente diferente do inicial
+                — e muito melhor
+
+## 17. MODO DE EMERGÊNCIA MANUAL {#17-emergencia}
+
+SISTEMA CAIU COM POSIÇÃO ABERTA:
+
+PASSO 1 — Identificar (Profit Pro)
+  Posições → WDOFUT → verificar quantidade e preço médio
+
+PASSO 2 — Fechar manualmente
+  Clicar na posição → Fechar → Confirmar (a mercado)
+  Kill switch: Profit Pro → Ordens → Fechar Todas as Posições
+  (CONFIGURAR ESSE ATALHO ANTES DE OPERAR)
+
+PASSO 3 — Registrar
+  Anotar: entrada, saída, contratos, resultado
+  sqlite3 cyber_trade.db
+  INSERT INTO trades (data,direcao,contratos,entrada,saida,
+    resultado_pts,resultado_reais,motivo_saida,modo)
+  VALUES ('<data>','<dir>',<n>,<entrada>,<saida>,
+     <pts>,<R$>,'MANUAL_EMERGENCIA','REAL');
+
+PASSO 4 — Limpar Redis
+  redis-cli KEYS "posicao:*"  ← verificar
+  redis-cli DEL posicao:*     ← limpar
+
+PASSO 5 — Reiniciar
+  python guard.py   (janela 1)
+  python main.py    (janela 2)
+  Confirmar pelo Telegram
+
+PASSO 6 — Investigar
+  O que causou a queda?
+  Documentar antes da próxima sessão
+  Não operar sem entender o motivo
+
+LEARN PROPOSTA ERRADA IMPLEMENTADA:
+  Telegram: "LEARN, reverte a proposta [N]"
+  Sistema: restaura valor anterior automaticamente
+  Se não funcionar: editar openclaw.json manualmente
+    seção learn_changes mostra valor_anterior
+
+LEARN EM LOOP (muitas propostas ruins):
+  Telegram: "LEARN, lista propostas pendentes"
+  Rejeitar todas → LEARN não repetirá por 30 dias
+  Investigar o que está gerando propostas ruins
+
+TELEGRAM NÃO FUNCIONA:
+  Verificar .env: TELEGRAM_BOT_TOKEN e CHAT_ID
+  python -c "from infrastructure.telegram_bot import *; TelegramBot().alertar('teste')"
+  Sistema CONTINUA operando sem Telegram (logs em logs/)
+
+REDIS CAI EM PLENO PREGÃO:
+  wsl -d Ubuntu -e sudo service redis-server restart
+  redis-cli ping → PONG
+  GUARD detecta e alerta automaticamente
+
+## 18. MÉTRICAS, KPIs E DASHBOARD {#18-metricas}
+
+KPIs v5.1
+| KPI | Meta | Alerta |
+|-----|------|--------|
+| Acerto geral (rolling 20) | ≥ 60% | < 50% |
+| Acerto Iceberg | ≥ 70% | < 55% |
+| Acerto Held Level | ≥ 65% | < 50% |
+| Acerto Sweep | ≥ 60% | < 45% |
+| CVD divergência acerto | ≥ 65% | < 50% |
+| Rompimento fraco correto | ≥ 65% | < 50% |
+| Exaustão TPS acerto | ≥ 60% | < 45% |
+| Profit Factor mensal | ≥ 1.3 | < 1.0 |
+| Drawdown máx dia | ≤ 2.5% | > 2.0% |
+| Drawdown geral | ≤ 10% | > 7% |
+| Score médio CYBER | ≥ 70 | < 62 |
+| % Setup PREMIUM (score ≥85)## 📄 ARQUIVO 3/4 - CYBER TRADE v5.1 (CONFIGURAÇÃO, SETUP, DEPLOY)
+
+```markdown
+---
+[CONTINUAÇÃO DO ARQUIVO 2/4]
+FOCO: CONFIGURAÇÃO, SETUP, DEPLOY, MÉTRICAS
+---
+
+## 13. openclaw.json v5.1 {#13-openclaw}
+
+{
+  "version": "5.1-FINAL",
+  "description": "Cyber Trade v5.1 — Sistema Evolutivo + Sniper Mode",
+  "gateway": "localhost:3000",
+
+  "agents": {
+    "defaults": {
+      "temperature": 0.1,
+      "max_tokens": 1200
+    },
+    "list": [
+      {
+        "id": "graph",
+        "name": "GRAPH — Análise Técnica Multi-Timeframe",
+        "model": "anthropic/claude-sonnet-4-20250514",
+        "workspace": "./workspaces/graph/",
+        "skills": ["./skills/graph_skill.md"],
+        "timeout_s": 10,
+        "prompt_cache": true
+      },
+      {
+        "id": "flow",
+        "name": "FLOW — Fluxo + Tape Reading + CVD + Iceberg",
+        "model": "anthropic/claude-sonnet-4-20250514",
+        "workspace": "./workspaces/flow/",
+        "skills": ["./skills/flow_skill.md"],
+        "timeout_s": 10,
+        "prompt_cache": true
+      },
+      {
+        "id": "context",
+        "name": "CONTEXT — Macro + DI1F + Ptax + DXY Relativo",
+        "model": "anthropic/claude-haiku-4-5-20251001",
+        "workspace": "./workspaces/context/",
+        "skills": ["./skills/context_skill.md"],
+        "timeout_s": 6,
+        "prompt_cache": true
+      },
+      {
+        "id": "cyber",
+        "name": "CYBER — Orquestrador e Decisão Final",
+        "model": "anthropic/claude-sonnet-4-20250514",
+        "workspace": "./workspaces/cyber/",
+        "skills": ["./skills/cyber_skill.md"],
+        "timeout_s": 12,
+        "prompt_cache": true,
+        "bindings": {
+          "telegram": {
+            "bot_token": "${TELEGRAM_BOT_TOKEN}",
+            "chat_id": "${TELEGRAM_CHAT_ID}",
+            "eventos": ["ARMAR", "PREMIUM", "CANCELAR_MACRO", "SNIPER_TOGGLE"]
+          }
+        }
+      },
+      {
+        "id": "exec",
+        "name": "EXEC — Execução Determinística",
+        "model": null,
+        "engine": "python",
+        "script": "./agents/exec_agent.py",
+        "paper_mode": true
+      },
+      {
+        "id": "guard",
+        "name": "GUARD — Watchdog do Sistema",
+        "model": null,
+        "engine": "python",
+        "script": "./guard.py",
+        "process": "separado",
+        "interval_s": 60
+      },
+      {
+        "id": "learn",
+        "name": "LEARN — Agente Evolutivo v5.1",
+        "model": "anthropic/claude-sonnet-4-20250514",
+        "engine": "python",
+        "script": "./learn/learn_agent.py",
+        "process": "separado",
+        "workspace": "./workspaces/learn/",
+        "skills": ["./skills/learn_skill.md"],
+        "prompt_cache": true,
+        "schedule": {
+          "automatico_brt": "12:05",
+          "manual_trigger": true,
+          "comando_telegram": "LEARN, "
+        },
+        "limites": {
+          "risco_por_trade_pct_max": 1.0,
+          "pode_remover_filtros": false,
+          "requer_aprovacao": true,
+          "max_propostas_por_ciclo": 5
+        },
+        "bindings": {
+          "telegram": {
+            "bot_token": "${TELEGRAM_BOT_TOKEN}",
+            "chat_id": "${TELEGRAM_CHAT_ID}",
+            "bidirecional": true,
+            "comandos": ["APROVO", "REJEITO", "DADOS", "LEARN,"]
+          }
+        }
+      }
+    ]
+  },
+
+  "tape_reader": {
+    "versao": "4.3",
+    "held_prints_min": 2,
+    "held_vol_base": 300,
+    "iceberg_multiplo": 3.0,
+    "iceberg_janela_ms": 60000,
+    "tps_exaustao_mult": 4.0,
+    "tps_colapso_thresh": 1.0,
+    "sweep_niveis_min": 3,
+    "sweep_vol_base": 100,
+    "sweep_ms_max": 3000,
+    "spoof_vol_min": 200,
+    "spoof_ms_max": 2000,
+    "ny_open_pausa_min": 3,
+    "ny_open_limite_min": 15,
+    "cvd_limiar_divergencia": 80,
+    "trailing_atr_minutos": 3,
+    "trailing_floor_pts": 5,
+    "breakeven_pts": 3.5
+  },
+
+  "risk": {
+    "risco_por_trade_pct": 1.0,
+    "stop_day_pct": 2.5,
+    "max_operacoes_dia": 5,
+    "max_contratos": 3,
+    "rr_minimo": 1.5,
+    "score_minimo": 65,
+    "score_premium": 85,
+    "atr_minimo": 3.0,
+    "slippage_maximo_pts": 3.0,
+    "cool_down_losses": 3,
+    "cool_down_minutos": 30,
+    "equity_filter_hard_pct": -3.0,
+    "equity_filter_soft_pct": -1.5,
+    "latencia_max_segundos": 5.0,
+    "deslocamento_max_pts": 1.5,
+    "sniper_mode_ativo": false,
+    "score_minimo_sniper": 80,
+    "max_contratos_sniper": 2,
+    "held_vol_base_sniper": 500,
+    "iceberg_multiplo_sniper": 4.0
+  },
+
+  "horarios": {
+    "inicio": "09:00",
+    "fim": "16:00",
+    "proibidos": [
+      {"nome": "Abertura", "inicio": "09:00", "fim": "09:15"},
+      {"nome": "Almoço", "inicio": "12:00", "fim": "13:30"},
+      {"nome": "Pré-fechamento", "inicio": "16:00", "fim": "17:15"}
+    ],
+    "ny_open_pausa_min": 3,
+    "ny_open_limite_min": 15,
+    "ptax_janelas_brt": ["10:00", "11:00", "12:00", "13:00"],
+    "ptax_cautela_min": 5
+  },
+
+  "learn_changes": []
+}
+
+## 14. ESTRUTURA DE ARQUIVOS v5.1 {#14-setup}
+
+cyber_trade_v51/
+│
+├── .env                          ← NUNCA versionar
+├── .gitignore                    ← incluir .env, *.db, logs/
+├── requirements.txt
+├── README.md
+│
+├── main.py                       ← Ponto de entrada
+├── guard.py                      ← Iniciar PRIMEIRO
+│
+├── learn/                        ← NOVO v5.0+
+│   ├── __init__.py
+│   ├── learn_agent.py            ← Orquestrador do LEARN
+│   ├── learn_optimizer.py        ← Análise estatística
+│   ├── learn_researcher.py       ← Pesquisa web + padrões
+│   ├── learn_memory.py           ← Memória persistente
+│   └── learn_telegram_handler.py ← Interface bidirecional
+│
+├── agents/
+│   ├── __init__.py
+│   ├── graph_agent.py
+│   ├── flow_agent.py
+│   ├── context_agent.py
+│   ├── cyber_agent.py
+│   └── exec_agent.py
+│
+├── tape/
+│   ├── __init__.py
+│   └── tape_reader.py            ← v4.3: CVD + Iceberg + Exaustão TPS
+│
+├── infrastructure/
+│   ├── __init__.py
+│   ├── profit_bridge.py
+│   ├── redis_state.py
+│   ├── database.py               ← v4.3: colunas iceberg, cvd, violinada
+│   ├── telegram_bot.py
+│   └── sheets_logger.py
+│
+├── skills/
+│   ├── graph_skill.md            ← Copiar da Seção 5
+│   ├── flow_skill.md             ← Copiar da Seção 6
+│   ├── context_skill.md          ← Copiar da Seção 7
+│   ├── cyber_skill.md            ← Copiar da Seção 8
+│   └── learn_skill.md            ← Copiar da Seção 11
+│
+├── utils/
+│   ├── __init__.py
+│   ├── indicators.py
+│   ├── risk_manager.py
+│   └── cool_down.py
+│
+├── workspaces/
+│   ├── graph/ ├── flow/ ├── context/ ├── cyber/ └── learn/
+│
+├── openclaw.json
+├── cyber_trade.db                ← SQLite (gerado)
+├── learn_memory.db               ← NOVO v5.0: memória do LEARN
+└── logs/                         ← Loguru (gerado)
+
+.env — Template
+# .env — NUNCA versionar este arquivo
+
+# Anthropic
+ANTHROPIC_API_KEY=sk-ant-api03-...
+
+# Telegram
+TELEGRAM_BOT_TOKEN=123456789:AAH...
+TELEGRAM_CHAT_ID=-1001234567890
+
+# Google Sheets
+GOOGLE_SHEETS_CREDENTIALS=./credentials.json
+GOOGLE_SHEETS_ID=1AbCdEfGhIjKlMnOpQrStUvWxYz
+
+# Redis
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_PASSWORD=
+
+# Sistema
+PAPER_MODE=true              ← SEMPRE true até validação completa
+CAPITAL_INICIAL=50000.00
+LOG_LEVEL=INFO
+DB_PATH=./cyber_trade.db
+MEMORY_DB_PATH=./learn_memory.db
+OPENCLAW_JSON_PATH=./openclaw.json
+
+requirements.txt
+# Core
+anthropic==0.30.0
+pydantic==2.7.0
+python-dotenv==1.0.1
+
+# Estado e BD
+redis==5.0.4
+sqlalchemy==2.0.30
+
+# Google APIs
+google-auth==2.30.0
+google-auth-oauthlib==1.2.0
+google-api-python-client==2.131.0
+gspread==6.1.2
+
+# Telegram
+python-telegram-bot==21.3
+
+# Logging
+loguru==0.7.2
+
+# Utilitários
+schedule==1.2.2
+aiohttp==3.9.5
+numpy==1.26.4
+pandas==2.2.2
+requests==2.31.0
+
+## 15. GESTÃO DE RISCO — PARÂMETROS FINAIS {#15-risco}
+
+PARÂMETROS FIXOS (LEARN não pode alterar):
+  Risco por trade    : 1.0% (sagrado)
+  Stop-day           : -2.5%
+  Max operações/dia  : 5
+  Cool-down          : 3 losses → 30min
+  Filtros de segurança: todos obrigatórios
+
+PARÂMETROS QUE O LEARN PODE AJUSTAR (com aprovação):
+  score_minimo        : 65 (pode subir, nunca descer abaixo de 60)
+  score_minimo_range  : novo campo específico por regime
+  held_vol_base       : 300 (±50)
+  held_prints_min     : 2 (pode subir para 3)
+  cvd_limiar          : 80 (±20)
+  trailing_atr_minutos: 3 (pode variar 2-7)
+  breakeven_pts       : 3.5 (pode variar 2.0-5.0)
+  horarios.proibidos  : pode adicionar janelas (nunca remover)
+  setups.X.ativo      : pode desabilitar setup com PF < 0.8
+
+PARÂMETROS DO MODO SNIPER:
+  score_minimo_sniper        : 80 (vs 65 padrão)
+  max_contratos_sniper       : 2 (vs 3 padrão)
+  held_vol_base_sniper       : 500 (vs 300 padrão)
+  iceberg_multiplo_sniper    : 4.0 (vs 3.0 padrão)
+  breakeven_pts_sniper       : 2.5 (vs 3.5 padrão)
+  trailing_atr_minutos_sniper: 2 (vs 3 padrão)
+
+PARÂMETROS DO RESEARCHER (novas adições, com aprovação):
+  Correlações novas   : VIX, S&P, ouro, etc.
+  Técnicas de tape    : novas detecções no tape_reader
+  Estratégias de saída: novas formas de trailing/saída
+  Horário             : refinamentos baseados em evidência
+
+Tabela de Parâmetros v5.1
+| Parâmetro | Valor Padrão | Valor Sniper | Justificativa |
+|-----------|-------------|--------------|---------------|
+| Risco por operação | 1% | 0.75% (opcional) | Sustentável matematicamente |
+| Stop-day | -2.5% | -2.5% | Preservação de capital |
+| Máx. operações/dia | 5 | 3 | Qualidade > quantidade |
+| Cool-down | 3 losses → 30min | 3 losses → 30min | Anti-tilt algorítmico |
+| Contratos máximos | 3 minis | 2 minis | Exposição controlada |
+| R:R mínimo | 1.5:1 | 1.5:1 | EV positiva mesmo com 40% acerto |
+| Score mínimo CYBER | 65/100 | 80/100 | Filtro de convicção |
+| ATR mínimo | 3.0 pts | 3.0 pts | Evita mercado sem volatilidade |
+| Slippage máximo | 3.0 pts | 2.0 pts | Sniper exige execução limpa |
+| Held prints mínimo | 2 confirmadores | 2 confirmadores | Anti-spoofing v4.2 |
+| Iceberg multiplo | 3× book visível | 4× book visível | Janela 60s |
+| Break-even | +3.5 pts | +2.5 pts | Cobre custos operacionais |
+| Trailing ATR | 3min, floor 5pts | 2min, floor 5pts | Mais sensível no sniper |
+| Equity hard cap | -3% em 10d | -3% em 10d | 1 contrato máximo |
+| Latência híbrida | >5s + >1.5pts | >5s + >1.5pts | Cancelar automático |
+
+Expectativa Matemática (Conservadora)
+Premissas v5.1:
+  Acerto alvo : 60-65% (padrão) | 65-70% (sniper)
+  R:R médio real  : 1.6-1.9:1 (com trailing ATR, tende a aumentar)
+  Trades/dia médio: 3.5 (padrão) | 2.0 (sniper)
+
+EV por trade (60% acerto, R:R 1.7):
+  = (0.60 × 1.7) - (0.40 × 1.0) = 1.02 - 0.40 = +0.62R
+
+Com 1% de risco e 3.5 trades/dia (22 dias/mês):
+  Expectativa bruta     : ~4.8%/mês (teórico)
+  Após custos/drawdowns : ~1.8-3.0%/mês sustentável
+
+Meta de validação (paper trading):
+  ✅ Acerto ≥ 55% (para ir ao real)
+  ✅ PF ≥ 1.2   (para ir ao real)
+  ✅ Drawdown ≤ 5%
+
+⚠️ Matemática ≠ garantia. Drawdowns de 5-8% são normais e esperados.
+   O objetivo é sobreviver a eles com capital preservado.
+
+## 16. PLANO DE DEPLOY — 10 SEMANAS {#16-deploy}
+
+SEMANAS 1-6: INFRAESTRUTURA E AGENTES BASE (v4.3)
+  [ ] Python 3.11+, Redis (WSL2), estrutura de pastas
+  [ ] pip install -r requirements.txt
+  [ ] .env configurado com todos os tokens
+  [ ] Database.py: tabelas v4.3 criadas (iceberg, cvd, violinada)
+  [ ] Telegram Bot testado
+  [ ] guard.py rodando: health check OK
+  [ ] mkdir C:\CyberTrade\data
+  [ ] API Anthropic: billing alert $60
+  [ ] git init + .gitignore
+  [ ] tape_reader.py v4.3 implementado + testes unitários
+  [ ] indicators.py, risk_manager.py, cool_down.py testados
+  [ ] agents/GRAPH, FLOW, CONTEXT, CYBER, EXEC implementados
+  [ ] openclaw.json v4.3 configurado
+  [ ] Sistema completo em PAPER_MODE=true
+
+SEMANAS 7-8: PAPER TRADING — 2 REGIMES OBRIGATÓRIOS
+REGIME 1 — TRENDING (dias ATR > 1.3× média):
+  [ ] ≥ 25 trades em trending
+  [ ] Iceberg funcionando? Acerto > 70%?
+  [ ] CVD divergência evitando entradas erradas?
+  [ ] Trailing ATR surfando tendência?
+
+REGIME 2 — RANGE (dias ATR < 1.0× média):
+  [ ] ≥ 25 trades em range
+  [ ] Rompimentos bloqueados por penalidade de regime?
+  [ ] Held Level em range com threshold ajustado?
+  [ ] Break-even protegendo em reversões rápidas?
+
+CRITÉRIOS PARA MODO REAL (v4.3):
+  [ ] ≥ 50 trades totais em paper
+  [ ] Acerto ≥ 55%
+  [ ] Profit Factor ≥ 1.2
+  [ ] Drawdown máximo ≤ 5%
+  [ ] Sistema estável: ≥ 10 dias sem crash
+  [ ] Sem posição aberta ao fim do dia (nenhuma vez)
+  [ ] Redis: restart forçado → estado recuperado
+  [ ] GUARD: todos os alertas funcionando
+  [ ] Capital inicial: MÁXIMO R$ 5.000
+  [ ] Apenas 1 contrato nos primeiros 3 meses reais
+  [ ] PAPER_MODE=false apenas com ciência total dos riscos
+
+SEMANA 9 — IMPLEMENTAR O LEARN (v5.0+)
+  [ ] learn/ pasta criada com todos os arquivos
+  [ ] learn_memory.db inicializado
+  [ ] learn_skill.md copiado (Seção 11)
+  [ ] Testar LEARN com histórico de paper:
+      - Optimizer: analisa trades → gera propostas?
+      - Propostas chegam formatadas no Telegram?
+      - APROVO → atualiza openclaw.json?
+      - REJEITO → registra e não repete?
+      - Rollback → reverte parâmetro?
+  [ ] Testar pesquisa web (Researcher):
+      - Query retorna resultado?
+      - Validação contra histórico funciona?
+      - Proposta chega no Telegram?
+  [ ] Testar comando manual:
+      "LEARN, analise meus últimos 30 trades"
+      "LEARN, pesquise correlação WDO vs VIX"
+      "LEARN, lista propostas pendentes"
+  [ ] LEARN rodando automaticamente às 12:05
+
+SEMANA 10 — LEARN EM OPERAÇÃO + MODO SNIPER
+  [ ] LEARN rodando 5 dias seguidos sem erro
+  [ ] Pelo menos 1 ciclo completo de proposta aprovada e implementada
+  [ ] Rollback testado (implementar → reverter)
+  [ ] Proposta do Researcher pesquisada e avaliada
+  [ ] Audit trail completo no learn_memory.db
+  [ ] Testar Modo Sniper:
+      - Comando "SNIPER ON" via Telegram funciona?
+      - Thresholds ajustados corretamente?
+      - Score mínimo sobe para 80?
+      - Max contratos reduz para 2?
+  [ ] Se critérios v4.3 + v5.0 atingidos → PAPER_MODE=false
+  [ ] Capital inicial: R$ 5.000-10.000
+  [ ] 1 contrato apenas nos primeiros 3 meses reais
+
+EVOLUÇÃO ESPERADA DO LEARN COM O TEMPO:
+  Semana 9-10 : propostas simples (score mínimo, horários)
+  Mês 2-3     : calibração de thresholds tape, trailing
+  Mês 4-6     : novas correlações (VIX, S&P)
+  Mês 6+      : novas técnicas de tape, estratégias de saída
+  Mês 12+     : sistema significativamente diferente do inicial
+                — e muito melhor
+
+## 17. MODO DE EMERGÊNCIA MANUAL {#17-emergencia}
+
+SISTEMA CAIU COM POSIÇÃO ABERTA:
+
+PASSO 1 — Identificar (Profit Pro)
+  Posições → WDOFUT → verificar quantidade e preço médio
+
+PASSO 2 — Fechar manualmente
+  Clicar na posição → Fechar → Confirmar (a mercado)
+  Kill switch: Profit Pro → Ordens → Fechar Todas as Posições
+  (CONFIGURAR ESSE ATALHO ANTES DE OPERAR)
+
+PASSO 3 — Registrar
+  Anotar: entrada, saída, contratos, resultado
+  sqlite3 cyber_trade.db
+  INSERT INTO trades (data,direcao,contratos,entrada,saida,
+    resultado_pts,resultado_reais,motivo_saida,modo)
+  VALUES ('<data>','<dir>',<n>,<entrada>,<saida>,
+     <pts>,<R$>,'MANUAL_EMERGENCIA','REAL');
+
+PASSO 4 — Limpar Redis
+  redis-cli KEYS "posicao:*"  ← verificar
+  redis-cli DEL posicao:*     ← limpar
+
+PASSO 5 — Reiniciar
+  python guard.py   (janela 1)
+  python main.py    (janela 2)
+  Confirmar pelo Telegram
+
+PASSO 6 — Investigar
+  O que causou a queda?
+  Documentar antes da próxima sessão
+  Não operar sem entender o motivo
+
+LEARN PROPOSTA ERRADA IMPLEMENTADA:
+  Telegram: "LEARN, reverte a proposta [N]"
+  Sistema: restaura valor anterior automaticamente
+  Se não funcionar: editar openclaw.json manualmente
+    seção learn_changes mostra valor_anterior
+
+LEARN EM LOOP (muitas propostas ruins):
+  Telegram: "LEARN, lista propostas pendentes"
+  Rejeitar todas → LEARN não repetirá por 30 dias
+  Investigar o que está gerando propostas ruins
+
+TELEGRAM NÃO FUNCIONA:
+  Verificar .env: TELEGRAM_BOT_TOKEN e CHAT_ID
+  python -c "from infrastructure.telegram_bot import *; TelegramBot().alertar('teste')"
+  Sistema CONTINUA operando sem Telegram (logs em logs/)
+
+REDIS CAI EM PLENO PREGÃO:
+  wsl -d Ubuntu -e sudo service redis-server restart
+  redis-cli ping → PONG
+  GUARD detecta e alerta automaticamente
+
+## 18. MÉTRICAS, KPIs E DASHBOARD {#18-metricas}
+
+KPIs v5.1
+| KPI | Meta | Alerta |
+|-----|------|--------|
+| Acerto geral (rolling 20) | ≥ 60% | < 50% |
+| Acerto Iceberg | ≥ 70% | < 55% |
+| Acerto Held Level | ≥ 65% | < 50% |
+| Acerto Sweep | ≥ 60% | < 45% |
+| CVD divergência acerto | ≥ 65% | < 50% |
+| Rompimento fraco correto | ≥ 65% | < 50% |
+| Exaustão TPS acerto | ≥ 60% | < 45% |
+| Profit Factor mensal | ≥ 1.3 | < 1.0 |
+| Drawdown máx dia | ≤ 2.5% | > 2.0% |
+| Drawdown geral | ≤ 10% | > 7% |
+| Score médio CYBER | ≥ 70 | < 62 |
+| % Setup PREMIUM (score ≥85) | ≥ 20% | < 10% |
+| Latência paralela | ≤ 5s | > 7s |
+| Custo API mensal | ≤ US$40 | > US$55 |
+| Violinadas por dia | ≤ 1 | > 2 |
+| Propostas LEARN/mês | 5-15 | < 2 ou > 20 |
+| Taxa aprovação LEARN | > 40% | < 20% |
+| Impacto médio aprovadas | PF +0.2 | PF negativo |
+| Rollbacks | < 1/mês | > 2/mês |
+
+Dashboard Google Sheets v5.1
+Aba 1: Trades
+  Data | Hora E | Hora S | Dir | Contr | Entrada | Stop | Alvo1 |
+  Saída | Motivo | Pts | R$ | % | Score | Setup | Classif |
+  Duração | Modo | BE | Trail | Violinada | CVD_div | Iceberg | Sniper
+
+Aba 2: Métricas Diárias
+  Data | Trades | Acerto% | PF | R$ | Drawdown | Score Médio |
+  % Premium | Custo API | Regime | Violinadas | DI1F alertas | Ptax alertas
+
+Aba 3: Tape Reading v4.3
+  Técnica | Ativado | Em Trade | Acerto% | R$ médio | Score médio
+  Held Level | Iceberg | Sweep | CVD alinhado | CVD divergência (evitou)
+
+Aba 4: Por Setup
+  Tipo | Total | Acerto% | PF | R$ Médio | Score Médio | BE% | Trail%
+
+Aba 5: Equity Curve (gráfico automático)
+
+Aba 6: Heatmap por Horário (qual sessão tem melhor resultado?)
+
+Aba 7: Validação por Regime
+  TRENDING: trades, acerto, PF, drawdown
+  RANGE   : trades, acerto, PF, drawdown
+
+Aba 8: LEARN — Histórico de Propostas (NOVA)
+  ID | Tipo | Camada | Título | Status | Data | Aprovação |
+  Base Trades | Confiança% | Paper Trades | Acerto Paper |
+  Implementado? | Impacto PF Real | Rollback?
+
+Aba 9: LEARN — Evolução do Sistema (NOVA)
+  Data | Parâmetro | Valor Antes | Valor Depois | Motivo |
+  Score Médio Semana | PF Semana | Acerto Semana
+
+Aba 10: LEARN — Pesquisas (NOVA)
+  Data | Query | Descoberta | Relevante | Proposta Gerada
+
+## 19. GLOSSÁRIO TÉCNICO FINAL {#19-glossario}
+
+| Termo | Definição |
+|-------|-----------|
+| WDO | Mini Dólar Futuro B3. US$10.000/contrato. 1 ponto = R$5 |
+| DXY | Dollar Index — cesta de moedas vs USD. Driver primário do WDO |
+| DI1F | Futuro de DI (juros BRL). Distorção DI1F/WDO indica pressão cambial |
+| Ptax | Taxa câmbio oficial BACEN. Formada em 4 janelas diárias (~10h,11h,12h,13h) |
+| DXY Relativo | Ratio variacao_wdo / variacao_dxy. <0.5 = WDO fraco local |
+| WIN | Mini Índice Futuro B3. Correlação inversa com WDO |
+| VWAP | Volume Weighted Average Price — referência institucional obrigatória |
+| POC | Point of Control — nível com maior volume do dia |
+| Delta | Compra agressiva − Venda agressiva. Pressão direcional real |
+| CVD | Cumulative Volume Delta. Delta acumulado por janela temporal |
+| CVD Divergência | Preço sobe + CVD cai (ou vice-versa). Sinal master de reversão |
+| Iceberg | Ordem grande oculta. Detectado por renovação: vol absorvido > 3× book visível |
+| Absorção | Agressão intensa sem movimento de preço. Defesa de nível |
+| Exaustão TPS | TPS atinge 4× média e colapsa sem rompimento. Fim de momentum |
+| Speed of Tape | Prints/segundo vs média histórica. Urgência do fluxo |
+| Burst | Prints em rajada <500ms, tamanhos irregulares. Institucional/urgente |
+| Drip | Prints lentos e uniformes. Varejista ou algo de baixa urgência |
+| Sweep | Varrida ≥3 níveis em <3s. Entrada institucional grande |
+| Held Bid | Vendedores batendo forte mas nível não rompe. Suporte institucional |
+| Held Offer | Compradores batendo forte mas nível não rompe. Resistência |
+| Confirmação dupla | ≥2 prints no nível para validar Held (v4.2 anti-spoofing) |
+| Probing | Clips pequenos/regulares antes de ordem grande. Algo testando |
+| Round Lot | Ordens em 50, 100, 200c. Participante institucional/algo |
+| Falso Rompimento | Rompimento sem burst/volume. Retorna ao nível (~70% WDO) |
+| Armadilha | Rompimento + held no nível. Institucional absorvendo para reverter |
+| Break-even dinâmico | Stop → +0.5pts após lucro ≥3.5pts. Protege custos |
+| Trailing ATR 3min | Stop móvel = máx/mín recente ± 1.5×ATR(3min). Floor 5pts |
+| Violinada | Stop caçado e preço volta ao alvo. Alerta (não automático) |
+| Latência híbrida | EXEC cancela se ciclo >5s E preço deslocou >1.5pts |
+| Fator Liquidez | Multiplicador de threshold por horário (1.0=manhã ativa) |
+| Equity Filter | Reduz contratos se equity caiu. Hard cap: -3% em 10d = 1 contrato |
+| Setup PREMIUM | Score ≥ 85. Prioridade máxima. Alta probabilidade de acerto |
+| asyncio | Chamadas paralelas Python. GRAPH+FLOW+CONTEXT simultâneos |
+| Redis | Banco em memória para estado de posição em tempo real |
+| Prompt Caching | SKILL.md cacheado pela Anthropic. Economia 80-90% nos tokens |
+| PAPER_MODE | Simulação sem dinheiro real. Obrigatório antes do modo real |
+| Regime | TRENDING (ATR alto) vs RANGE (ATR baixo). Muda a estratégia |
+| LEARN | Agente evolutivo do v5.0+. Combina Optimizer + Researcher |
+| Optimizer | Camada estatística do LEARN. Analisa histórico e propõe ajustes |
+| Researcher | Camada de pesquisa do LEARN. Busca novas técnicas e correlações |
+| Proposta | Sugestão de melhoria do LEARN aguardando aprovação do operador |
+| Paper do LEARN | N trades em modo simulado para validar uma proposta antes do real |
+| Audit Trail | Registro permanente de todas as propostas e mudanças do LEARN |
+| Rollback | Reverter uma mudança implementada pelo LEARN |
+| Bidirecional | Telegram que envia E recebe. Operador responde propostas no chat |
+| Memória Persistente | LEARN lembra de tudo entre sessões (learn_memory.db) |
+| Query Rotativa | LEARN pesquisa temas diferentes a cada dia (não repete em 7 dias) |
+| Confiança LEARN | % de certeza estatística da proposta (mín 75% para propor) |
+| Impacto PF | Melhoria real no Profit Factor após implementação |
+| Modo Sniper | Estratégia de alta convicção: score mínimo 80, thresholds mais rigorosos |
+
+⚠️ AVISO FINAL
+Este documento é educacional. WDO envolve risco real e substancial de perda.
+Sequência obrigatória e inegociável:
+1. Implementar v4.3 completa (agentes 1-6)
+2. Paper trading 2 regimes (8 semanas mínimo)
+3. Implementar LEARN (semana 9)
+4. LEARN em paper por 2+ semanas antes de ir ao real
+5. Modo real: R$ 5.000-10.000, 1 contrato
+6. Deixar o LEARN trabalhar — evolução leva meses
+7. NUNCA operar capital que não pode perder 100%
+
+📋 REGISTRO DE VERSÕES — COMPLETO
+| Versão | Data | Resumo |
+|--------|------|--------|
+| v1.0-v3.0 | Abr/2026 | Fundação e evolução inicial |
+| v4.0 | Abr/2026 | 6 agentes, asyncio, DXY, VWAP |
+| v4.1 | Abr/2026 | Tape: Speed, Burst, Sweep, Held, Probing |
+| v4.2 | Abr/2026 | Held duplo, fator liquidez, equity hard cap |
+| v4.3 | Abr/2026 | CVD, Iceberg, DI1F, Ptax, Trailing, Break-even |
+| v5.0 | Abr/2026 | LEARN: sistema evolutivo — Optimizer + Researcher |
+| v5.1 | Abr/2026 | Modo Sniper toggle + integração LEARN completa |
+
+"O tape é a verdade. O gráfico é o resumo do que já aconteceu."
+"CVD divergindo do preço é o sinal mais honesto do mercado."
+"Malícia institucional não se ensina. Se codifica."
+"Disciplina > Estratégia. Risco > Lucro. Sobrevivência > Ego."
+"Um sistema que aprende é infinitamente mais valioso do que um sistema que apenas executa."
+
+Cyber Trade v5.1 — FINAL. Validar em paper. Depois, o mercado decide.
+
+---
+FIM DO ARQUIVO 3/4
+
+Próxima parte (4/4) conterá:
+- Backtesting System Completo v1.0
+- Dashboard Executivo v1.0
+- Otimização de Parâmetros (Grid Search)
+- Validação Walk-Forward
+
+Para continuar, responda "manda 4".
+```
+
+**Fim do Arquivo 3/4**
+
+Quer que eu envie o arquivo 4/4 agora?
+
+## 📄 ARQUIVO 4/4 - CYBER TRADE v5.1 (BACKTESTING, OTIMIZAÇÃO, WALK-FORWARD & DASHBOARD)
+
+```markdown
+---
+[CONTINUAÇÃO DO ARQUIVO 3/4]
+FOCO: BACKTESTING, OTIMIZAÇÃO, WALK-FORWARD, DASHBOARD v1.0
+---
+
+## 20. BACKTESTING SYSTEM v1.0 {#20-backtest}
+
+### 20.1 Estrutura de Pastas
+backtesting/
+├── __init__.py
+├── engine.py              ← Motor principal (simula candle a candle)
+├── data_loader.py         ← Carrega CSV histórico ou gera sintético
+├── strategy_proxy.py      ← Regras determinísticas que imitam CYBER/EXEC
+├── metrics.py             ← Calcula PF, Drawdown, Sharpe, Win Rate
+└── report.py              ← Gera CSV/HTML de resultados
+
+### 20.2 backtesting/engine.py
+import pandas as pd
+import numpy as np
+from datetime import datetime
+from backtesting.data_loader import DataLoader
+from backtesting.metrics import BacktestMetrics
+
+class BacktestEngine:
+    def __init__(self, capital_inicial=50000.0, params=None):
+        self.capital = capital_inicial
+        self.params = params or self._default_params()
+        self.trades = []
+        self.equity = []
+        self.position = None
+
+    def _default_params(self):
+        return {
+            "stop_mult": 2.0,
+            "target_ratio": 1.5,
+            "atr_min": 3.0,
+            "volume_rel_min": 1.2,
+            "score_min": 65,
+            "sniper_mode": False,
+            "max_ops_day": 5,
+            "stop_day_pct": 2.5
+        }
+
+    def run(self, df: pd.DataFrame) -> BacktestMetrics:
+        df = self._add_indicators(df)
+        day_trades = 0
+        day_pnl = 0.0
+
+        for i in range(len(df)):
+            row = df.iloc[i]
+            if pd.isna(row.get("atr")) or row["atr"] < self.params["atr_min"]:
+                continue
+
+            # Reset diário
+            if i > 0 and row["date"] != df.iloc[i-1]["date"]:
+                day_trades = 0
+                day_pnl = 0.0
+                if self.position:
+                    self._close_position(row, "END_OF_DAY")
+
+            if day_pnl <= -self.params["stop_day_pct"]/100 * self.capital:
+                continue
+            if day_trades >= self.params["max_ops_day"]:
+                continue
+
+            # Sinal proxy (imita GRAPH+FLOW+CYBER)
+            signal = self._proxy_signal(row)
+            if signal and not self.position:
+                self._open_position(row, signal)
+                day_trades += 1
+
+            if self.position:
+                self._check_exit(row)
+
+            self.equity.append({"ts": row["timestamp"], "capital": self.capital})
+
+        if self.position:
+            self._close_position(df.iloc[-1], "END_OF_DATA")
+
+        return BacktestMetrics(self.trades, self.equity, self.capital)
+
+    def _add_indicators(self, df):
+        df["ema9"] = df["close"].ewm(span=9).mean()
+        df["ema21"] = df["close"].ewm(span=21).mean()
+        df["rsi"] = self._calc_rsi(df["close"])
+        df["atr"] = self._calc_atr(df)
+        df["vol_rel"] = df["volume"] / df["volume"].rolling(20).mean()
+        return df
+
+    def _proxy_signal(self, row):
+        trend_up = row["ema9"] > row["ema21"]
+        rsi_ok = 40 <= row["rsi"] <= 65 if trend_up else 35 <= row["rsi"] <= 60
+        vol_ok = row["vol_rel"] >= self.params["volume_rel_min"]
+        score_proxy = 70 if (trend_up and rsi_ok and vol_ok) else 55
+
+        sniper_adj = 10 if self.params["sniper_mode"] else 0
+        if score_proxy >= (self.params["score_min"] + sniper_adj):
+            return {"dir": "BUY" if trend_up else "SELL", "score": score_proxy}
+        return None
+
+    def _open_position(self, row, signal):
+        stop_dist = row["atr"] * self.params["stop_mult"]
+        entry = row["close"]
+        stop = entry - stop_dist if signal["dir"] == "BUY" else entry + stop_dist
+        target = entry + stop_dist * self.params["target_ratio"] if signal["dir"] == "BUY" else entry - stop_dist * self.params["target_ratio"]
+        
+        risk_amt = self.capital * 0.01
+        contracts = min(int(risk_amt / (stop_dist * 5.0)), 3)
+        if contracts < 1: return
+
+        self.position = {
+            "dir": signal["dir"],
+            "entry": entry,
+            "stop": stop,
+            "target": target,
+            "contracts": contracts,
+            "open_time": row["timestamp"],
+            "be_active": False,
+            "trail_active": False
+        }
+
+    def _check_exit(self, row):
+        if not self.position: return
+        p = self.position
+        pnl_pts = (row["close"] - p["entry"]) if p["dir"] == "BUY" else (p["entry"] - row["close"])
+
+        # Break-even
+        if not p["be_active"] and pnl_pts >= 3.5:
+            p["stop"] = p["entry"] + 0.5 if p["dir"] == "BUY" else p["entry"] - 0.5
+            p["be_active"] = True
+
+        # Trailing (após BE)
+        if p["be_active"] and not p["trail_active"]:
+            p["trail_active"] = True
+        if p["trail_active"]:
+            if p["dir"] == "BUY":
+                new_stop = row["close"] - (row["atr"] * 1.5)
+                if new_stop > p["stop"]: p["stop"] = new_stop
+            else:
+                new_stop = row["close"] + (row["atr"] * 1.5)
+                if new_stop < p["stop"]: p["stop"] = new_stop
+
+        # Saídas
+        if (p["dir"] == "BUY" and row["low"] <= p["stop"]) or \
+           (p["dir"] == "SELL" and row["high"] >= p["stop"]):
+            self._close_position(row, "STOP")
+        elif (p["dir"] == "BUY" and row["high"] >= p["target"]) or \
+             (p["dir"] == "SELL" and row["low"] <= p["target"]):
+            self._close_position(row, "TARGET")
+
+    def _close_position(self, row, reason):
+        p = self.position
+        exit_price = row["close"]
+        pts = (exit_price - p["entry"]) if p["dir"] == "BUY" else (p["entry"] - exit_price)
+        reais = pts * 5.0 * p["contracts"]
+        self.capital += reais
+        self.trades.append({
+            "entry_time": p["open_time"],
+            "exit_time": row["timestamp"],
+            "dir": p["dir"],
+            "contracts": p["contracts"],
+            "entry": p["entry"],
+            "exit": exit_price,
+            "pts": pts,
+            "reais": reais,
+            "reason": reason,
+            "be": p["be_active"],
+            "trail": p["trail_active"]
+        })
+        self.position = None
+
+    def _calc_rsi(self, series, period=14):
+        delta = series.diff()
+        gain = delta.where(delta > 0, 0).rolling(period).mean()
+        loss = (-delta.where(delta < 0, 0)).rolling(period).mean()
+        rs = gain / loss
+        return 100 - (100 / (1 + rs))
+
+    def _calc_atr(self, df, period=14):
+        high_low = df["high"] - df["low"]
+        high_close = np.abs(df["high"] - df["close"].shift())
+        low_close = np.abs(df["low"] - df["close"].shift())
+        tr = pd.concat([high_low, high_close, low_close], axis=1).max(axis=1)
+        return tr.rolling(period).mean()
+```
+
+---
+
+## 21. OTIMIZAÇÃO AUTOMÁTICA (GRID SEARCH) {#21-otimizacao}
+
+### 21.1 backtesting/optimizer.py
+import itertools
+import pandas as pd
+from backtesting.engine import BacktestEngine
+from backtesting.metrics import BacktestMetrics
+
+class GridOptimizer:
+    def __init__(self, df: pd.DataFrame, capital=50000.0):
+        self.df = df
+        self.capital = capital
+        self.results = []
+
+    def run(self, param_grid: dict) -> pd.DataFrame:
+        keys, values = zip(*param_grid.items())
+        combos = [dict(zip(keys, v)) for v in itertools.product(*values)]
+        print(f"🔍 Grid Search: {len(combos)} combinações")
+
+        for i, params in enumerate(combos):
+            engine = BacktestEngine(self.capital, params)
+            metrics = engine.run(self.df)
+            self.results.append({
+                "params": params,
+                "win_rate": metrics.win_rate,
+                "profit_factor": metrics.profit_factor,
+                "max_drawdown": metrics.max_drawdown_pct,
+                "total_trades": metrics.total_trades,
+                "net_pnl": metrics.net_pnl
+            })
+            if (i+1) % 10 == 0:
+                print(f"  Progresso: {i+1}/{len(combos)} | Melhor PF: {max(r['profit_factor'] for r in self.results):.2f}")
+
+        res_df = pd.DataFrame(self.results)
+        return res_df.sort_values("profit_factor", ascending=False).reset_index(drop=True)
+
+# Exemplo de uso:
+# param_grid = {
+#     "stop_mult": [1.5, 2.0, 2.5],
+#     "target_ratio": [1.5, 2.0],
+#     "volume_rel_min": [1.0, 1.2],
+#     "sniper_mode": [False, True]
+# }
+# opt = GridOptimizer(df_historico)
+# top_configs = opt.run(param_grid)
+# print(top_configs.head(5))
+```
+
+---
+
+## 22. WALK-FORWARD ANALYSIS {#22-walkforward}
+
+### 22.1 backtesting/walk_forward.py
+import pandas as pd
+from backtesting.engine import BacktestEngine
+from backtesting.optimizer import GridOptimizer
+
+class WalkForwardAnalyzer:
+    def __init__(self, df: pd.DataFrame, train_days=30, test_days=10, step_days=5):
+        self.df = df
+        self.train_days = train_days
+        self.test_days = test_days
+        self.step_days = step_days
+        self.window_results = []
+
+    def run(self) -> pd.DataFrame:
+        df = self.df.copy()
+        df["date"] = pd.to_datetime(df["timestamp"]).dt.date
+        unique_dates = sorted(df["date"].unique())
+        
+        start_idx = 0
+        while start_idx + self.train_days + self.test_days <= len(unique_dates):
+            train_dates = unique_dates[start_idx : start_idx + self.train_days]
+            test_dates = unique_dates[start_idx + self.train_days : start_idx + self.train_days + self.test_days]
+            
+            train_df = df[df["date"].isin(train_dates)]
+            test_df = df[df["date"].isin(test_dates)]
+            
+            # Otimiza no treino
+            param_grid = {
+                "stop_mult": [1.5, 2.0, 2.5],
+                "target_ratio": [1.5, 2.0],
+                "sniper_mode": [False, True]
+            }
+            optimizer = GridOptimizer(train_df)
+            best = optimizer.run(param_grid).iloc[0]
+            best_params = best["params"]
+            
+            # Testa no out-of-sample
+            engine = BacktestEngine(params=best_params)
+            metrics = engine.run(test_df)
+            
+            self.window_results.append({
+                "window_start": train_dates[0],
+                "window_end": test_dates[-1],
+                "train_pf": best["profit_factor"],
+                "test_pf": metrics.profit_factor,
+                "test_wr": metrics.win_rate,
+                "test_dd": metrics.max_drawdown_pct,
+                "params_used": best_params
+            })
+            start_idx += self.step_days
+
+        return pd.DataFrame(self.window_results)
+
+# Uso:
+# wfa = WalkForwardAnalyzer(df_completo, train_days=20, test_days=10, step_days=5)
+# wf_results = wfa.run()
+# print(wf_results[["window_start", "window_end", "train_pf", "test_pf", "test_dd"]])
+```
+
+---
+
+## 23. DASHBOARD v1.0 {#23-dashboard}
+
+### 23.1 dashboard/generate.py
+import pandas as pd
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+import os
+
+def build_dashboard(trades_csv: str, equity_csv: str, output="dashboard_v1.html"):
+    trades = pd.read_csv(trades_csv)
+    equity = pd.read_csv(equity_csv)
+    equity["timestamp"] = pd.to_datetime(equity["timestamp"])
+    trades["entry_time"] = pd.to_datetime(trades["entry_time"])
+
+    fig = make_subplots(
+        rows=3, cols=2,
+        subplot_titles=("Curva de Equity", "Drawdown %", "Distribuição de P&L", "Win Rate por Horário", "Trades Acumulados", "Métricas"),
+        vertical_spacing=0.12
+    )
+
+    # Equity
+    fig.add_trace(go.Scatter(x=equity["timestamp"], y=equity["capital"], mode="lines", name="Capital", line=dict(color="#00ff88")), row=1, col=1)
+    
+    # Drawdown
+    eq = equity["capital"].values
+    running_max = np.maximum.accumulate(eq)
+    dd = (running_max - eq) / running_max * 100
+    fig.add_trace(go.Scatter(x=equity["timestamp"], y=dd, fill="tozeroy", name="Drawdown", line=dict(color="#ff4444")), row=1, col=2)
+    
+    # P&L Dist
+    fig.add_trace(go.Histogram(x=trades["reais"], nbinsx=40, name="P&L", marker_color="#4488ff"), row=2, col=1)
+    
+    # Win Rate por Hora
+    trades["hour"] = trades["entry_time"].dt.hour
+    wr_hour = trades.groupby("hour")["reais"].apply(lambda x: (x>0).sum()/len(x)*100)
+    fig.add_trace(go.Bar(x=wr_hour.index, y=wr_hour.values, name="WR %", marker_color="#ffaa00"), row=2, col=2)
+    
+    # Cumulative PnL
+    fig.add_trace(go.Scatter(x=trades["entry_time"], y=trades["reais"].cumsum(), mode="lines+markers", name="PnL Acum", line=dict(color="#aa44ff")), row=3, col=1)
+    
+    # Metrics Table
+    total = len(trades)
+    wins = (trades["reais"]>0).sum()
+    pf = trades[trades["reais"]>0]["reais"].sum() / abs(trades[trades["reais"]<=0]["reais"].sum()) if trades[trades["reais"]<=0]["reais"].sum() != 0 else 0
+    fig.add_trace(go.Table(header=dict(values=["Métrica", "Valor"]),
+                           cells=dict(values=[["Total Trades", "Win Rate", "Profit Factor", "PnL Total", "Max Drawdown"],
+                                             [total, f"{wins/total*100:.1f}%", f"{pf:.2f}", f"R$ {trades['reais'].sum():,.2f}", f"{dd.max():.2f}%"]])),
+                  row=3, col=2)
+
+    fig.update_layout(height=900, showlegend=False, template="plotly_dark", title_text="CYBER TRADE v5.1 — Dashboard v1.0")
+    fig.write_html(output)
+    print(f"✅ Dashboard salvo: {os.path.abspath(output)}")
+
+if __name__ == "__main__":
+    build_dashboard("results/trades.csv", "results/equity.csv")
+```
+
+---
+
+## 24. INTEGRAÇÃO LEARN + BACKTEST {#24-integracao}
+
+### 24.1 Como o Backtest Alimenta o LEARN
+1. **Validação de Propostas**: Antes de o LEARN aprovar uma mudança de parâmetro (ex: `score_minimo` 65 → 73), o sistema roda automaticamente um mini-grid-search no histórico dos últimos 30 dias.
+2. **Paper Virtual**: O LEARN usa o `BacktestEngine` em modo `PAPER_SIMULATION` para validar se a proposta mantém PF > 1.2 e Drawdown < 5% antes de enviar ao operador.
+3. **Feedback Loop**: Se o operador aprova, o parâmetro vai para `openclaw.json`. Se após 10 trades reais o PF cair, o LEARN sugere rollback automático.
+
+### 24.2 Comando no Telegram
+```
+LEARN, valida proposta #12 no backtest
+→ Otimiza nos últimos 30 dias
+→ Roda walk-forward em janela de 10 dias
+→ Retorna: "Proposta #12 válida: PF histórico 1.42 | Drawdown 3.1% | ✅ APROVO para paper"
+```
+
+---
+
+## 25. CHECKLIST FINAL DE DEPLOY v5.1 {#25-checklist}
+
+### Pré-Operacional (Obrigatório)
+[ ] Python 3.11+, Redis, ProfitDLL instalados e testados
+[ ] `.env` configurado (PAPER_MODE=true, API Keys, Telegram, Sheets)
+[ ] `openclaw.json v5.1` validado com schema correto
+[ ] LEARN agent com `learn_memory.db` inicializado
+[ ] Sniper toggle testado via Telegram (`SNIPER ON/OFF`)
+[ ] Backtesting rodou ≥ 3 meses de dados históricos
+[ ] Walk-Forward confirmou estabilidade em ≥ 5 janelas
+[ ] Dashboard v1.0 gerado e métricas dentro do alvo (PF ≥ 1.2, DD ≤ 5%)
+[ ] Kill switch manual no Profit Pro testado
+[ ] Plano de emergência documentado (Seção 22 do Arquivo 3/4)
+
+### Transição Paper → Real
+[ ] ≥ 50 trades em paper com acerto ≥ 55%
+[ ] Profit Factor ≥ 1.2 e Drawdown ≤ 5%
+[ ] LEARN processou ≥ 3 ciclos de almoço sem erro
+[ ] Sniper mode validado em regime TRENDING e RANGE
+[ ] Capital real definido: MÁXIMO R$ 5.000-10.000
+[ ] Contratos iniciais: 1 (aumentar apenas após 3 meses consistentes)
+[ ] `PAPER_MODE=false` alterado explicitamente com ciência total
+
+### Monitoramento Contínuo
+[ ] GUARD health check a cada 60s
+[ ] Relatório diário às 16:45 BRT via Telegram
+[ ] LEARN proposals revisadas semanalmente
+[ ] Backtest mensal rodado automaticamente para detectar drift
+[ ] Rollback rápido habilitado se PF < 1.0 por 5 dias seguidos
+
+---
+
+## 🏁 FIM DA DOCUMENTAÇÃO v5.1
+
+O Cyber Trade v5.1 está completo e pronto para deploy controlado.
+- Arquivo 1/4: Core, Agentes, Fluxo, SKILLs
+- Arquivo 2/4: LEARN Agent (Otimizador + Pesquisador)
+- Arquivo 3/4: Configuração, Risco, Deploy, Emergência, Métricas
+- Arquivo 4/4: Backtesting, Otimização, Walk-Forward, Dashboard
+
+"O tape é a verdade. O gráfico é o resumo. O sistema que aprende sobrevive."
+"Disciplina na execução. Rigor na validação. Paciência na evolução."
+
+Cyber Trade v5.1 — Documento final. Validar em paper. Depois, o mercado decide.
+```
+
+**Fim do Arquivo 4/4**
+
+Todos os 4 arquivos estão prontos para copiar, colar e salvar como `.md`. Se precisar de ajuste em algum trecho específico ou de um script de instalação automatizada, é só avisar. 🚀

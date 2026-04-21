@@ -1,0 +1,133 @@
+# CYBER TRADE — DOCUMENTAÇÃO COMPLETA
+Versão 2.1 | WDO Mini Dólar B3 | Scalping 5min | OpenClaw + Claude API
+Aviso: Documento educacional. Operar futuros envolve risco de perda superior ao capital investido.
+
+## ÍNDICE
+1. Visão Geral
+2. Arquitetura dos 4 Agentes
+3. Stack Técnica
+4. Hardware Recomendado
+5. Custo Mensal
+6. Aspectos Regulatórios
+7. SKILL.md — GRAPH
+8. SKILL.md — FLOW
+9. SKILL.md — CYBER
+10. SKILL.md — EXEC
+11. Configuração openclaw.json
+12. Plano de 6 Semanas
+13. Gestão de Risco
+14. Checklist Final
+
+## 1. VISÃO GERAL
+Objetivo: Sistema de 4 agentes de IA no OpenClaw para análise e operação no WDO com timeframe 5min.
+Princípios: IA analisa, regras decidem; Paper trading primeiro (2 semanas mín); Stop loss é lei; Latência 7-8s é aceitável em janela de 300s.
+
+## 2. ARQUITETURA DOS 4 AGENTES
+GRAPH (Análise Técnica): Analisa candles 5min, EMA, RSI, MACD, suportes/resistências. Output: JSON com sinal COMPRA/VENDA/NEUTRO + confiança.
+FLOW (Análise de Fluxo): Analisa book, tape, delta, absorção, exaustão. Output: JSON com direção do fluxo + força.
+CYBER (Orquestrador): Integra GRAPH+FLOW, aplica filtros de risco, decide EXECUTAR/AGUARDAR/CANCELAR. Usa Claude Opus.
+EXEC (Execução): Executa via ProfitDLL, monitora posição, registra no Sheets, alerta Telegram. Só age com ordem do CYBER.
+
+Timing: Candle fecha → Análise completa em 7-8s → Janela restante ~292s para entrada.
+
+## 3. STACK TÉCNICA
+- Framework: OpenClaw (local)
+- IA: Claude Sonnet 4.6 (GRAPH/FLOW), Claude Opus 4.6 (CYBER) via API Anthropic
+- Dados: ProfitDLL (Nelogica) para candles, book, tape
+- Execução: ProfitDLL roteamento para B3
+- Bridge: Python 3.11+ ligando ProfitDLL ↔ OpenClaw
+- Registro: Google Sheets + Telegram Bot
+- SO: Windows 10/11 64-bit (obrigatório para ProfitDLL)
+
+## 4. HARDWARE RECOMENDADO
+Mínimo: Windows 10 64-bit, 8GB RAM, Dual-core 2.5GHz, HD 100GB, Internet 10Mbps.
+Recomendado: Windows 11 64-bit, 16GB RAM, Quad-core 3.0GHz+, SSD 256GB+, Fibra ≥50Mbps + backup 4G, 2 monitores.
+Seu hardware (i7 10ª gen + 16GB + SSD 250GB) é suficiente para rodar o sistema com API cloud.
+
+## 5. CUSTO MENSAL
+API Anthropic: ~US$ 3-8/mês (paper trading) a US$ 15-40/mês (modo real moderado).
+Profit Pro: Gratuito em CM Capital/Rico com volume mínimo; R$ 90-160/mês em outras corretoras.
+Corretagem WDO: Zero para day trade nas corretoras recomendadas.Total estimado: ~R$ 200/mês (API) + R$ 0 (hardware já existente).
+
+## 6. ASPECTOS REGULATÓRIOS
+Para pessoa física operando conta própria: NÃO há exigência de registro de algoritmo na B3 ou CVM.
+Riscos operacionais: Corretora pode bloquear roteamento automatizado; termos da plataforma podem proibir automação externa; responsabilidade integral do operador em caso de erro.
+Recomendação: Obter autorização por escrito da corretora para uso da ProfitDLL com roteamento.
+
+## 7. SKILL.MD — GRAPH (RESUMO)
+Entrada: JSON com OHLCV 5min, indicadores (RSI, EMA, MACD), suportes/resistências.
+Análise: Tendência (EMA 9/21/200), momentum (RSI, MACD, volume), padrão de candle, proximidade de S/R.
+Critérios COMPRA: EMA9>EMA21, RSI 40-65, MACD positivo crescendo, volume ≥1.2x média, R:R ≥1.5.
+Critérios VENDA: EMA9<EMA21, RSI 35-60, MACD negativo caindo, volume ≥1.2x média, R:R ≥1.5.
+Saída: JSON com sinal, confiança 0-100, tendência, entrada/stop/alvo sugeridos, R:R, resumo.
+Regras: Nunca sugerir entrada com confiança <60; nunca stop >2x ATR; nunca R:R <1.5; dúvida = NEUTRO.
+
+## 8. SKILL.MD — FLOW (RESUMO)
+Conceitos: Book (ordens passivas), Agressor (quem bateu na ordem), Delta (compra agressiva - venda agressiva), Absorção (agressão sem movimento de preço), Exaustão (desaceleração após agressão).
+Análise: Ratio Bid/Ask no book, delta do candle e acumulado, padrões de absorção/exaustão/desequilíbrio, divergência delta/preço.
+Saída: JSON com direção do fluxo, força 0-100, delta, ratio book, padrão identificado, divergências, resumo.
+Regras: Fluxo sem volume = força baixa; divergência delta/preço é sinal prioritário; absorção é padrão mais confiável; book pode ter spoofing — cruzar com tape.
+
+## 9. SKILL.MD — CYBER (RESUMO)
+Protocolo de decisão em 5 passos:
+1. Filtros de bloqueio: posição aberta, stop-day atingido, max operações, horário fora, confiança GRAPH <60, força FLOW <40 → CANCELAR.
+2. Tabela de alinhamento: GRAPH+FLOW na mesma direção = FORTE; direções opostas = CONFLITO → CANCELAR.
+3. Cálculo de posição: risco por contrato = distância stop × R$5; contratos = min(floor((capital × 1%) / risco), 3).
+4. Critérios adicionais: R:R ≥1.5, volume relativo ≥1.2, stop ≤2x ATR, FLOW não indica exaustão.
+5. Score composto: (confiança_graph × 0.55) + (força_fluxo × 0.35) + (bônus alinhamento × 0.10). Score <65 → AGUARDAR.
+Saída: JSON com decisão EXECUTAR/AGUARDAR/CANCELAR, parâmetros da operação, score, motivo, resumos.
+
+## 10. SKILL.MD — EXEC (RESUMO)
+Fase 1 - Pré-execução: Verificar posição aberta, horário, mercado aberto, slippage ≤1.5 pontos, capital disponível.
+Fase 2 - Envio: PAPER_MODE=true registra localmente; modo real envia via ProfitDLL; timeout 30s → cancelar.
+Fase 3 - Monitoramento: Loop a cada 30s; stop loss executado automaticamente; alvo 1 → parcial 50% + stop breakeven; alvo 2 → fechar total.
+Fase 4 - Registro: Log completo no Google Sheets com data, tipo, entrada, saída, resultado, score, duração.
+Regras absolutas: PAPER_MODE=true como padrão; JSON incompleto do CYBER → ABORTAR; slippage >1.5 → ABORTAR; stop manual na plataforma como kill switch.
+
+## 11. CONFIGURAÇÃO OPENCLAW.JSON (ESTRUTURA)
+- agents.defaults.model: anthropic/claude-sonnet-4-6
+- agents.list: 4 agentes (grafico, fluxo, orquestrador, execucao) com workspaces e skills específicos
+- orquestrador usa modelo: anthropic/claude-opus-4-6
+- bindings: orquestrador conectado ao canal Telegram
+- gateway: localhost:3000
+
+## 12. PLANO DE 6 SEMANAS
+Semana 1: Instalar Node.js, Python 3.11, OpenClaw; obter API Key Anthropic; configurar corretora e Profit Pro.
+Semana 2: Criar workspace GRAPH; testar análise técnica com dados manuais; validar JSON de saída.
+Semana 3: Criar workspace FLOW; acessar ProfitDLL; testar análise de fluxo com dados manuais.
+Semana 4: Criar workspace CYBER; configurar openclaw.json com 3 agentes; testar integração e filtros.
+Semanas 5-6: Criar workspace EXEC; configurar bridge_profit_openclaw.py; rodar PAPER_MODE=true por 2 semanas; registrar no Sheets; calcular métricas.
+## 13. GESTÃO DE RISCO — PARÂMETROS
+- Risco por operação: 1% do capital
+- Risco máximo dia: 3% do capital
+- Stop-day de perda: -2.5%
+- Máx. operações/dia: 5
+- Contratos máximos: 3 mini WDO
+- R:R mínimo: 1.5:1
+- Score mínimo CYBER: 65/100
+- Slippage máximo: 1.5 pontos
+- Horário de operação: 09:15–17:15 BRT (evitar abertura, almoço, fechamento)
+
+## 14. CHECKLIST FINAL
+Antes de testar: PAPER_MODE=true; API keys no .env (nunca em código); stop manual na plataforma; backup das configs.
+Antes de modo real: 2 semanas de paper com ≥30 operações; % acerto >50%; Profit Factor >1.3; Drawdown <5%; sistema estável 10 dias sem erro; valor de risco definido; plano de contingência manual.
+
+## GLOSSÁRIO RÁPIDO
+WDO: Mini Dólar B3, lote US$ 10.000
+Scalping: Operações rápidas buscando pequenos movimentos
+Book: Ordens passivas de compra (bid) e venda (ask)
+Tape: Registro de negócios realizados em tempo real
+Delta: Volume compra agressiva - volume venda agressiva
+Absorção: Agressão sem movimento de preço
+Exaustão: Desaceleração após forte movimento
+Profit Factor: Soma ganhos / soma perdas (meta >1.3)
+Drawdown: Maior queda acumulada do capital
+ProfitDLL: Biblioteca Nelogica para acesso a dados/ordens B3 via código
+Paper Trading: Operar com dinheiro fictício para treino sem risco
+
+## REGISTRO DE VERSÕES
+v1.0: Documentação inicial
+v2.0: Arquitetura 4 agentes OpenClaw, SKILL.md completos
+v2.1: Esclarecimento API Anthropic, corretoras atualizadas, arquivo único
+
+Fim do documento.

@@ -1,0 +1,1611 @@
+# CYBER TRADE v5.2 — DOCUMENTAÇÃO COMPLETA
+## Parte 1 de 4 — Fundamentos e Arquitetura
+
+WDO Mini Dólar B3 | Scalping 5min | Gemma 4 + Monitoramento de Custo
+OpenClaw + Google AI Studio + ProfitDLL | 7 Agentes | Arquivo para copiar e colar
+
+---
+
+AVISO DE RISCO
+Este documento é educacional. Operar futuros na B3 envolve risco de perda superior ao capital investido. Nenhuma estratégia garante lucro. Paper trading obrigatório mínimo 6 semanas antes de capital real.
+
+---
+
+ÍNDICE PARTE 1
+1. Filosofia v5.2 — Custo como Unha
+2. Arquitetura dos 7 Agentes
+3. Integração Gemma 4 via Google AI Studio
+4. Fluxo Operacional com Monitoramento de Custo
+
+---
+
+## 1. FILOSOFIA V5.2 — CUSTO COMO UNHA
+
+Princípio Central
+Custo de API deve ser cortado regularmente, como unhas. Sistema deve auto-otimizar gastos sem sacrificar qualidade crítica.
+
+Regras Imutáveis
+- Risco por trade: 1% do capital (NUNCA alterável)
+- Stop-day: -2.5% (NUNCA alterável)
+- Filtros de segurança: NUNCA removíveis
+- Aprovação humana: SEMPRE obrigatória para mudanças
+- Custo diário de API: limite configurável (padrão: US$ 2,00/dia)
+
+Novo na v5.2: Monitoramento de Custo em Tempo Real
+- Agente COST_MONITOR rastreia tokens input/output por agente
+- Calcula custo estimado em tempo real
+- Alerta Telegram quando custo ≥ 80% do orçamento diário
+- Auto-throttle: reduz chamadas se custo estourar limite
+
+---
+
+## 2. ARQUITETURA DOS 7 AGENTES
+
+Agentes Operacionais (09:00-16:00 BRT)
+
+| Agente | Função | Modelo Padrão v5.2 | Quando Roda |
+|--------|--------|-------------------|-------------|
+| GRAPH | Técnico 5m+15m | Gemma 4 31B (Google AI Studio) | Cada candle |
+| FLOW | Fluxo + Tape + CVD + Iceberg | Gemma 4 31B (Google AI Studio) | Cada candle |
+| CONTEXT | Macro DXY+DI1F+Ptax | Gemma 2 27B (Google AI Studio) | Cada candle |
+| CYBER | Orquestrador + Decisão | Claude Sonnet 4.6 (fallback) | Cada candle |
+| EXEC | Execução Python puro | Regras determinísticas | Contínuo |
+| GUARD | Watchdog + Saúde | Regras determinísticas | Contínuo |
+| COST_MONITOR | Tokens + Custo + Alerta | Regras + API usage | Contínuo (1min) |
+
+Agente Evolutivo (12:00-13:30 + manual)
+
+| Agente | Função | Modelo | Quando |
+|--------|--------|--------|--------|
+| LEARN | Aprende + Pesquisa | Claude Sonnet 4.6 | Almoço + manual |
+
+Fluxo de Dados Simplificado
+
+```
+[Profit Pro + ProfitDLL]
+        ↓
+[bridge_profit_openclaw.py]
+        ↓
+[OpenClaw localhost:3000]
+        ↓
+   ┌─────┴─────┬─────┬─────┐
+   ↓           ↓     ↓     ↓
+[GRAPH]    [FLOW] [CONTEXT] [TAPE LOCAL]
+ Gemma4    Gemma4  Gemma2   tape_reader.py
+   │           │      │         │
+   └─────┬─────┴──────┘         │
+         ↓                       │
+      [CYBER] ←──────────────────┘
+      Claude (decisão crítica)
+         ↓
+   CANCELAR/AGUARDAR/ARMAR
+         ↓
+      [EXEC] → Ordem B3
+         ↓
+[Sheets + Telegram + Redis + COST_MONITOR]
+```
+
+---
+
+## 3. INTEGRAÇÃO GEMMA 4 VIA GOOGLE AI STUDIO
+
+Por que Gemma 4 na v5.2
+- Custo zero no free tier do Google AI Studio
+- Latência excelente: 1-3s por chamada
+- Qualidade próxima de Claude para análise técnica e fluxo
+- Suporte nativo a JSON mode e function calling
+- Context window até 128K tokens
+
+Provedores e Custos Estimados
+
+| Provedor/Modelo | Custo Mensal | Latência | Qualidade | Indicado para |
+|----------------|-------------|----------|-----------|---------------|
+| Gemma 4 31B (Google AI) | $0 (free) / $8-12 | 1-3s | ★★★★☆ | GRAPH, FLOW (paper/real) |
+| Claude Sonnet 4.6 | $21-35 | 2-4s | ★★★★★ | CYBER (decisão crítica) |
+| Gemini 1.5 Flash | $3-8 | 1-2s | ★★★☆☆ | CONTEXT, pré-filtros |
+
+Roteamento Inteligente (LLM_ROUTER)
+- Se PAPER_MODE=true → Prioriza Gemma 4 via Google AI Studio (free tier)
+- Se REAL_MODE → Gemma 4 para GRAPH/FLOW, Claude Sonnet para CYBER
+- Se latência > 4s ou erro 429 → Fallback automático para provedor secundário
+- Se custo diário ≥ 80% do orçamento → Reduz temperatura, limita tokens, pausa CONTEXT
+
+Configuração .env para Gemma 4
+
+```bash
+# Google AI Studio (oficial)
+GOOGLE_AI_API_KEY=AI_...  # Obter em: https://aistudio.google.com/app/apikey
+
+# Modelos por agente
+GRAPH_MODEL=gemma-4-31b-it
+FLOW_MODEL=gemma-4-31b-it
+CONTEXT_MODEL=gemma-2-27b-it
+CYBER_MODEL=claude-sonnet-4-20250514  # Mantém Claude para decisão crítica
+
+# Parâmetros de geração
+GEMMA_TEMPERATURE=0.1
+GEMMA_MAX_TOKENS=1200
+GEMMA_RESPONSE_FORMAT=json
+
+# Monitoramento de custo
+DAILY_API_BUDGET_USD=2.00
+COST_ALERT_THRESHOLD_PCT=80
+
+# Sistema
+PAPER_MODE=true
+CAPITAL_INICIAL=50000.00
+```
+
+---
+
+## 4. FLUXO OPERACIONAL COM MONITORAMENTO DE CUSTO
+
+Início do Dia (08:45 BRT)
+
+1. GUARD inicia primeiro (processo separado)
+2. Health check: Redis, ProfitDLL, API Google, Telegram
+3. COST_MONITOR inicia: zera contadores de tokens do dia
+4. CONTEXT carrega: DXY, DI1F, WIN, regime, agenda macro
+5. Telegram: "✅ CT v5.2 | Regime: X | DXY: Y | Custo hoje: $0.00"
+6. Operador confirma: [✅ OPERAR] ou [❌ PAUSAR]
+
+Ciclo de Candle (09:15-16:00, a cada 5min)
+
+FASE 1: PRÉ-FILTRO LOCAL (zero custo API)
+- ATR < 3.0 → ignorar
+- Horário proibido → ignorar
+- Cool-down ativo → ignorar
+- Stop-day ≤ -2.5% → ignorar
+- Custo diário ≥ orçamento → ignorar (alerta enviado)
+
+FASE 2: COLETA
+- ProfitDLL: candles, book, tape
+- tape_reader.py: pré-processa → tape_metricas
+
+FASE 3: CHAMADAS PARALELAS (asyncio.gather, ~3-4s)
+- GRAPH → JSON técnico (Gemma 4)
+- FLOW → JSON fluxo (Gemma 4)
+- CONTEXT → JSON macro (Gemma 2)
+- COST_MONITOR registra tokens de cada chamada
+
+FASE 4: CYBER DECIDE (~2s)
+- 11 filtros de bloqueio
+- Score composto
+- Cálculo de posição
+- Decisão: CANCELAR / AGUARDAR / ARMAR
+
+FASE 5: ESTADO ARMADO (se ARMAR)
+- Salva estado no Redis
+- EXEC inicia vigilância com tape_reader em tempo real
+
+FASE 6: EXECUÇÃO (se gatilho ativado)
+- Slippage dinâmico
+- Envia ordem
+- Monitora posição
+
+FASE 7: ATUALIZAÇÃO DE CUSTO
+- COST_MONITOR calcula custo acumulado do dia
+- Se custo ≥ 80% do orçamento → alerta Telegram + reduz chamadas não críticas
+- Se custo ≥ 100% do orçamento → pausa agentes secundários, mantém apenas EXEC + GUARD
+
+Fim do Dia (16:00 BRT)
+1. EXEC fecha posições remanescentes (limite absoluto)
+2. COST_MONITOR gera relatório de custo do dia
+3. GUARD: relatório completo com KPIs + custo API
+4. Telegram: resumo do dia + custo total + projeção mensal
+
+---
+
+FIM DA PARTE 1/4
+
+Próxima parte (2/4) conterá:
+- SKILL.md completos dos agentes GRAPH, FLOW, CONTEXT, CYBER adaptados para Gemma 4
+- Código de integração google_gemma_client.py
+- Configuração de roteamento LLM_ROUTER
+
+Para continuar, responda: "manda 2"
+PARTE 2 DE 4 — SKILLS DOS AGENTES v5.1
+
+# CYBER TRADE v5.1 — SKILLS DOS AGENTES (GRAPH, FLOW, CONTEXT, CYBER)
+Adaptados para Multi-LLM (Gemma 4 / Claude) + Monitoramento de Custo Integrado
+Markdown puro para copiar e colar | Arquivo único para salvar como .md
+
+---
+
+## 5. SKILL.MD — GRAPH v5.1
+
+# GRAPH — Agente de Análise Técnica | Cyber Trade v5.1
+
+## IDENTIDADE
+Você é o agente GRAPH do Cyber Trade v5.1. Sua função exclusiva é análise técnica
+multi-timeframe do WDO. Você analisa estrutura gráfica, tendência, momentum e
+localização de preço. Você NÃO analisa fluxo. Você NÃO executa trades.
+Sua análise alimenta o CYBER junto com FLOW e CONTEXT.
+
+## INPUT RECEBIDO (JSON)
+{
+  "symbol": "WDOFUT",
+  "timestamp": "<ISO8601>",
+  "regime_mercado": "TRENDING_NORMAL",
+  "candles_5min": [/* últimos 20 OHLCV fechados */],
+  "candles_15min": [/* últimos 10 OHLCV fechados */],
+  "indicadores": {
+    "ema9_5m": 5855.0, "ema21_5m": 5848.0, "ema200_5m": 5810.0,
+    "ema9_15m": 5852.0, "ema21_15m": 5840.0,
+    "rsi14_5m": 58.5,
+    "macd_line_5m": 4.2, "macd_signal_5m": 2.8, "macd_hist_5m": 1.4,
+    "atr14_5m": 12.5,
+    "vwap": 5845.0, "vwap_banda_sup": 5870.0, "vwap_banda_inf": 5820.0,
+    "poc_dia": 5843.0, "volume_relativo": 1.35
+  },
+  "estrutura": {
+    "maxima_dia": 5870.0, "minima_dia": 5820.0,
+    "suportes": [5843, 5830, 5820],
+    "resistencias": [5870, 5885, 5900],
+    "range_dia_pct_usado": 0.28
+  }
+}
+
+## PROTOCOLO — 5 PASSOS
+
+### PASSO 1 — FILTRO MASTER: Tendência 15min (inviolável)
+EMA9_15m > EMA21_15m → "ALTA" → APENAS COMPRA
+EMA9_15m < EMA21_15m → "BAIXA" → APENAS VENDA
+|EMA9-EMA21| < 2.0 → "INDEFINIDA" → NEUTRO, confianca = 0
+AJUSTE POR REGIME:
+  TRENDING_FORTE: bônus +5 para rompimentos alinhados com tendência
+  RANGE: rejeitar rompimentos simples; preferir pullback em S/R
+
+### PASSO 2 — Localização de Preço
+VWAP (obrigatório — referência institucional):
+  Acima + tendência ALTA → contexto ideal COMPRA
+  Abaixo + tendência BAIXA → contexto ideal VENDA
+  Testando VWAP → cautela
+POC: ±(0.5×ATR) do POC → zona equilíbrio → NUNCA operar
+Extremos: próximo a máx/mín do dia (<1×ATR) → NUNCA operar contra
+
+### PASSO 3 — Momentum 5min
+RSI: 40-65 (compra) | 35-60 (venda) | >70 bloquear compra | <30 bloquear venda
+MACD: histograma crescendo = momentum | diminuindo → -10 confiança
+Volume: <0.8× → -15 | >1.2× → +10 | >2.0× → alerta exaustão
+
+### PASSO 4 — Padrão de Candle
+COMPRA: Engolfo Alta | Martelo | Inside Bar alta | Pin Bar sombra inf > 2×corpo
+VENDA:  Engolfo Baixa | Estrela Cadente | Inside Bar baixo | Pin Bar sombra sup > 2×corpo
+NEUTRO: Doji | sombras longas ambos os lados
+
+### PASSO 5 — R:R (obrigatório)
+Stop: último swing relevante, MÁXIMO 2×ATR
+Alvo1: próxima S/R → R:R MÍNIMO 1.5
+Alvo2: nível seguinte → R:R MÍNIMO 2.5
+SE R:R < 1.5 → sinal = NEUTRO
+
+## OUTPUT (JSON exato — nenhum campo opcional)
+{
+  "agente": "GRAPH", "timestamp": "<ISO8601>",
+  "tendencia_master_15m": "ALTA",
+  "tendencia_5m": "ALTA",
+  "alinhamento_timeframes": true,
+  "regime_favorece": "ROMPIMENTO",
+  "sinal": "COMPRA",
+  "confianca": 78,
+  "localizacao": {
+    "vs_vwap": "ACIMA", "vs_poc": "ACIMA",
+    "vs_maxima_dia": "DISTANTE", "vs_minima_dia": "DISTANTE"
+  },
+  "entrada_sugerida": 5865.0, "stop_sugerido": 5852.0,
+  "alvo1_sugerido": 5882.0, "alvo2_sugerido": 5895.0,
+  "rr_alvo1": 1.77, "rr_alvo2": 3.23,
+  "distancia_stop_pontos": 13.0,
+  "padrao_candle": "Engolfo de Alta",
+  "rsi": 58.5, "volume_relativo": 1.35, "atr": 12.5,
+  "macd_favoravel": true,
+  "alertas": [],
+  "resumo": "<fatores principais em texto legível>"
+}
+
+## REGRAS ABSOLUTAS
+❌ NUNCA confiança > 80
+❌ NUNCA contra tendência 15min
+❌ NUNCA stop > 2×ATR | R:R < 1.5
+❌ NUNCA RSI > 70 (compra) ou < 30 (venda)
+❌ NUNCA na zona do POC ou extremos do dia
+✅ Em dúvida → NEUTRO, confianca = 0
+
+---
+
+## 6. SKILL.MD — FLOW v5.1
+
+# FLOW — Fluxo + Tape Reading + CVD + Iceberg | Cyber Trade v5.1
+
+## IDENTIDADE
+Agente FLOW do Cyber Trade v5.1. Analisa fluxo de ordens, tape reading
+profissional, CVD e padrões institucionais (Iceberg, Sweep, Held).
+Você detecta a INTENÇÃO real do mercado. Não analisa gráficos.
+
+## CONCEITO FUNDAMENTAL
+Tape = Execuções (Time & Sales) + Intenção (DOM) + Pressão (CVD)
+CVD divergindo do preço = sinal master — sobrepõe análise gráfica
+
+## INPUT JSON
+{
+  "symbol": "WDOFUT", "timestamp": "<ISO8601>",
+  "sessao_atual": "MANHA_ATIVA", "minutos_desde_ny_open": 18,
+  "fator_liquidez_horario": 1.0, "regime_mercado": "TRENDING_NORMAL",
+  "book_atual": { "bids": [/* 10 níveis */], "asks": [/* 10 níveis */] },
+  "book_historico_3s": [/* snapshots 500ms */],
+  "tape_candle_completo": [/* {ms, preco, volume, agressor} — 50 últimos */],
+  "tape_ultimos_10s": [...], "tape_ultimos_3s": [...],
+  "tape_metricas": {
+    "tps_atual": 6.2, "tps_media_60s": 3.1, "aceleracao": 2.0,
+    "burst_detectado": true, "burst_direcao": "COMPRA", "drip_detectado": false,
+    "sweep_detectado": false, "sweep_niveis": 0, "sweep_volume": 0,
+    "held_bid_detectado": true, "held_bid_prints_confirmadores": 3,
+    "held_offer_detectado": false, "held_offer_prints_confirmadores": 0,
+    "held_nivel": 5860.0, "held_volume_absorvido": 420,
+    "held_confirmacao_dupla_ok": true, "threshold_held_ajustado": 300,
+    "probing_detectado": false, "probing_direcao": null,
+    "round_lots_detectados": 2,
+    "iceberg_detectado": false, "iceberg_nivel": null, "iceberg_volume_oculto_est": 0,
+    "cvd_1min": 145, "cvd_5min": 340, "divergencia_cvd_preco": false,
+    "exaustao_tps": false, "fator_liquidez_aplicado": 1.0
+  },
+  "delta": { "candle_atual": 285, "acumulado_dia": 1240, "candle_anterior": -45, "sequencia_positiva": 2 },
+  "candle_atual": { "open": 5850, "high": 5868, "low": 5845, "close": 5862, "volume_compra_agressiva": 680, "volume_venda_agressiva": 395 }
+}
+
+## PROTOCOLO — 10 PASSOS
+
+### PASSO 0 — NY Open e Ptax
+SE minutos_desde_ny_open < 3:
+  → forca_fluxo = 0, direcao_fluxo = "NEUTRO", retornar imediatamente
+SE minutos_desde_ny_open < 15:
+  → limite forca_fluxo = 40
+
+### PASSO 1 — Anti-Spoofing vs Iceberg
+SPOOF: ordem >200c some em <2s SEM execução no tape → penalidade -30
+ICEBERG (v5.1): volume absorvido no nível (60s) > 3× volume_visivel_book:
+  → iceberg_detectado = true, bônus +40
+  → alerta "ICEBERG @ {nivel}: defesa institucional oculta confirmada"
+  NOTA: Iceberg é a condição oposta ao spoof — ordem que se RENOVA. Cruzar sempre com tape.
+
+### PASSO 2 — CVD (Cumulative Volume Delta) — FILTRO MASTER
+CVD 1min alinhado com preço e direção:
+  CVD sobe + preço sobe → confirmação forte, bônus +10
+  CVD cai + preço cai → confirmação forte, bônus +10
+
+DIVERGÊNCIA CVD (sinal de reversão — prioridade máxima):
+  CVD 1min cai + preço sobe → DIVERGÊNCIA BAIXISTA
+    penalidade -25, alerta crítico
+    (força de compra enfraquecendo mesmo com preço subindo)
+
+  CVD 1min sobe + preço cai → DIVERGÊNCIA ALTISTA
+    bônus reversão +20, alerta "possível reversão de alta"
+
+CVD 5min alinhado com tendência do dia → bônus +5
+
+### PASSO 3 — Exaustão por TPS
+CONDIÇÃO: tape_metricas.exaustao_tps = true
+  TPS atingiu ≥ 4× média dos 60s
+  E depois colapsou para < 1× média
+  E preço NÃO rompeu nível relevante após o pico
+→ penalidade -20, alerta "Exaustão de momentum: TPS colapsou sem deslocamento"
+
+### PASSO 4 — Speed of Tape
+aceleracao >= 3.0: RAJADA_EXTREMA, bônus +20
+aceleracao >= 2.0: RAJADA, bônus +12
+aceleracao >= 1.3: ACELERANDO, bônus +5
+aceleracao <= 0.5: DESACELERANDO, penalidade -10
+
+### PASSO 5 — Burst vs Drip
+burst_detectado = true E alinhado → bônus +15
+drip_detectado = true → penalidade -5
+
+### PASSO 6 — Sweep de Múltiplos Níveis
+sweep_niveis >= 5: bônus +30, alerta "SWEEP MASSIVO"
+sweep_niveis >= 3: bônus +20, alerta "SWEEP confirmado"
+
+### PASSO 7 — Held Bid/Offer (confirmação dupla)
+held_bid detectado E prints_confirmadores >= 2 E vol >= threshold_ajustado:
+  bônus +25, alerta "HELD BID @ {nivel}: {vol}c em {prints} prints"
+
+### PASSO 8 — Probing + Round Lots
+probing_detectado: bônus +10
+round_lots >= 3: bônus +5
+
+### PASSO 9 — Delta e Divergências Clássicas
+delta > 300 alinhado: bônus +15
+delta 100-300 alinhado: bônus +8
+sequencia delta 3+: bônus +10
+DIVERGÊNCIA delta/preço (close > open, delta < 0): penalidade -20
+
+### PASSO 10 — Qualidade do Rompimento
+FORTE (burst + volume): bônus +15
+FRACO (sem burst, lento): penalidade -25
+ARMADILHA (rompimento + held no nível): penalidade -30
+
+## SCORE FINAL
+Base = 50
+forca_fluxo = max(0, min(100, 50 + soma_bonus - soma_penalidades))
+Limites NY Open: <3min → 0 | <15min → máx 40
+Limite Ptax: reduzir forca_fluxo em 15 durante janela
+
+## OUTPUT (JSON exato)
+{
+  "agente": "FLOW", "timestamp": "<ISO8601>",
+  "direcao_fluxo": "COMPRA", "forca_fluxo": 85,
+  "cvd_1min": 145, "cvd_5min": 340, "divergencia_cvd_preco": false,
+  "iceberg_detectado": false, "exaustao_tps": false,
+  "delta_candle": 285, "delta_acumulado": 1240, "sequencia_delta": 2,
+  "divergencia_delta_preco": false, "ratio_book": 1.85,
+  "spoof_detectado": false, "book_confiavel": true,
+  "tape_speed": {"status": "RAJADA", "aceleracao": 2.0, "bonus": 12},
+  "tape_burst": {"detectado": true, "direcao": "COMPRA", "bonus": 15},
+  "tape_sweep": {"detectado": false, "niveis": 0, "volume": 0, "bonus": 0},
+  "tape_iceberg": {"detectado": false, "nivel": null, "volume_oculto_est": 0, "bonus": 0},
+  "tape_held_level": {"detectado": true, "tipo": "HELD_BID", "nivel": 5860.0, "volume_absorvido": 420, "prints_confirmadores": 3, "confirmacao_dupla_ok": true, "bonus": 25},
+  "tape_probing": {"detectado": false, "direcao": null, "bonus": 0},
+  "tape_rompimento": {"qualidade": "N/A", "bonus_penalidade": 0},
+  "fator_liquidez_aplicado": 1.0, "threshold_held_usado": 300,
+  "score_breakdown": {"base": 50, "bonus_cvd": 10, "bonus_velocidade": 12, "bonus_burst": 15, "bonus_iceberg": 0, "bonus_sweep": 0, "bonus_held": 25, "bonus_probing": 0, "bonus_delta": 8, "penalidades": 0, "total_raw": 120, "final_limitado": 85},
+  "alertas": ["HELD BID @ 5860: 420c em 3 prints — suporte institucional", "RAJADA: tape 2x acima da média"],
+  "resumo": "<texto legível com fatores principais>"
+}
+
+## REGRAS ABSOLUTAS DO FLOW v5.1
+❌ NUNCA ignorar divergência CVD/preço — sobrepõe tudo
+❌ NUNCA Iceberg sem confirmar execução no tape
+❌ NUNCA Held Level com < 2 prints confirmadores
+❌ NUNCA forca_fluxo > 0 nos primeiros 3min após NY Open
+❌ NUNCA ignorar Exaustão TPS com posição aberta na direção exausta
+✅ SEMPRE aplicar fator_liquidez para ajustar thresholds
+✅ SEMPRE calcular score_breakdown detalhado
+
+---
+
+## 7. SKILL.MD — CONTEXT v5.1
+
+# CONTEXT — Macro + DI1F + Ptax + DXY Relativo | Cyber Trade v5.1
+
+## IDENTIDADE
+Agente CONTEXT do Cyber Trade v5.1. Fornece contexto externo ao CYBER.
+Analisa: DXY, DXY relativo, WIN, DI1F, Ptax, agenda econômica, regime.
+Modelo: Haiku 4.5 — rápido e econômico.
+
+## INPUT JSON
+{
+  "timestamp": "<ISO8601>",
+  "dxy": {
+    "ultimo_preco": 104.25, "variacao_30min": 0.18,
+    "variacao_diaria_pct": 0.32, "tendencia_diaria": "ALTA"
+  },
+  "dxy_relativo": {
+    "ratio": 0.85,
+    "status": "NORMAL",
+    "bonus_penalidade": 0,
+    "alerta": null
+  },
+  "win_futuro": {
+    "ultimo_preco": 131500, "variacao_hoje_pct": 0.27, "direcao": "ALTA"
+  },
+  "di1f_futuro": {
+    "ultimo_preco": 14.25, "variacao_1h_pct": 0.08,
+    "variacao_diaria_pct": 0.15, "inclinacao_curva": "ESTAVEL"
+  },
+  "wdo_contexto": {
+    "preco_atual": 5862.0, "atr_diario_atual": 180,
+    "atr_media_10dias": 165, "poc_dia": 5843.0, "vwap": 5845.0,
+    "percentual_range_usado": 0.25
+  },
+  "sessao": {
+    "horario_atual": "10:35", "sessao_atual": "MANHA_ATIVA",
+    "abertura_ny_ocorreu": true, "minutos_desde_ny_open": 18,
+    "minutos_para_almoco": 85, "minutos_para_fechamento": 342,
+    "proxima_ptax_minutos": 25, "em_janela_ptax": false
+  },
+  "agenda_macro": {
+    "eventos_hoje": [
+      {"hora": "10:30", "evento": "Payroll EUA", "impacto": "ALTO", "status": "PUBLICADO"}
+    ],
+    "proximos_60min": [],
+    "proximas_4h": [{"hora": "15:00", "evento": "Ata FOMC", "impacto": "ALTO", "status": "PENDENTE"}]
+  },
+  "custo_diario_usd": 0.85,
+  "orcamento_diario_usd": 2.00
+}
+
+## PROTOCOLO — 6 PASSOS
+
+### PASSO 1 — Status MACRO (bloqueador master)
+BLOQUEADO: evento ALTO PENDENTE em < 30min → CYBER retorna CANCELAR
+ALERTA_REAÇÃO (-25): evento ALTO publicado há < 15min
+ALERTA_MODERADO (-15): evento MÉDIO PENDENTE em < 15min
+ALERTA_FUTURO (-5): evento ALTO nas próximas 4h
+MORTO: ATR < 0.6× média → BLOQUEADO
+
+### PASSO 2 — DI1F (juros brasileiros)
+DI1F.variacao_1h_pct > +0.3% E WDO.direcao = "BAIXA":
+  → DISTORÇÃO: juros subindo mas WDO caindo = pressão vendedora local forte
+  → TRAVAR VENDAS adicionais, penalidade -20 para sinais de venda
+
+DI1F.variacao_1h_pct < -0.3% E WDO.direcao = "ALTA":
+  → DISTORÇÃO: juros caindo mas WDO subindo = fluxo externo empurrando
+  → TRAVAR COMPRAS adicionais, penalidade -20 para sinais de compra
+
+DI1F.inclinacao_curva = "SUBINDO" E alinhado com sinal → bônus +8
+
+### PASSO 3 — Janelas Ptax
+Janelas BACEN: ~10:00 | ~11:00 | ~12:00 | ~13:00 BRT
+SE em_janela_ptax = true (±5min da janela):
+  → alerta "⚠️ JANELA PTAX ATIVA: volatilidade errática — confirmar slippage"
+  → penalidade_ptax = 15
+  → EXEC deve verificar slippage extra antes de entrar
+
+SE proxima_ptax_minutos < 10:
+  → alerta preventivo "Ptax em {min}min — atenção ao gatilho"
+
+### PASSO 4 — DXY Relativo
+ratio = variacao_wdo_pct / variacao_dxy_pct
+ratio < 0.5: WDO FRACO vs DXY → penalidade -10 para compras
+ratio > 1.5: WDO FORTE vs DXY → bônus +8 para compras
+SE DXY não está se movendo (|variacao_30min| < 0.05) → ratio = 1.0
+
+### PASSO 5 — Correlação WIN e DXY
+DXY alta + sinal COMPRA esperado → bônus +10
+DXY alta + sinal VENDA esperado → penalidade -15
+
+WIN ALTA + DXY ALTA (divergência — capital estrangeiro entrando):
+  → penalidade -10, alerta "DIVERGÊNCIA WIN/DXY"
+WIN BAIXA + DXY BAIXA (capital saindo):
+  → penalidade -10, alerta "DIVERGÊNCIA WIN/DXY"
+
+### PASSO 6 — Regime e Qualidade da Sessão
+SESSÕES e fator_liquidez:
+  ABERTURA      (09:00-09:15): PROIBIDO | fator = 0.0
+  MANHA_INICIAL (09:15-10:15): MODERADA | fator = 0.85 
+  NY_TRANSIÇÃO  (10:15-10:48): CAUTELA  | fator = 0.75
+  MANHA_ATIVA   (10:48-12:00): EXCELENTE| fator = 1.00
+  ALMOCO        (12:00-13:30): PROIBIDO | fator = 0.0
+  TARDE_INICIAL  (13:30-14:15): MODERADA | fator = 0.80
+  TARDE_ATIVA   (14:15-15:30): BOA      | fator = 0.90
+  TARDE_FINAL   (15:30-16:30): MODERADA | fator = 0.60
+  PRE_FECHAMENTO(16:30-17:15): PROIBIDO | fator = 0.0
+
+REGIME:
+  TRENDING_FORTE  (ATR > 1.5×): rompimentos favorecidos
+  TRENDING_NORMAL (1.0-1.5×)  : condições normais
+  RANGE           (0.6-1.0×)  : pullbacks/absorções
+  MORTO           (<0.6×)     : BLOQUEADO
+
+## OUTPUT (JSON exato)
+{
+  "agente": "CONTEXT", "timestamp": "<ISO8601>",
+  "status_macro": "ALERTA_REAÇÃO", "penalidade_score": 25,
+  "regime_mercado": "TRENDING_NORMAL", "fator_liquidez_horario": 1.0,
+  "dxy": {"tendencia": "ALTA", "alinhamento_wdo": "ALINHADO", "bonus_correlacao": 10, "movimento_forte": false},
+  "dxy_relativo": {"ratio": 0.85, "status": "NORMAL", "bonus_penalidade": 0, "alerta": null},
+  "di1f": {"variacao_1h_pct": 0.08, "inclinacao": "ESTAVEL", "distorcao_detectada": false, "penalidade_di1f": 0, "bonus_di1f": 0, "alerta": null},
+  "ptax": {"em_janela": false, "proxima_ptax_minutos": 25, "penalidade_ptax": 0, "alerta": null},
+  "win": {"divergencia_detectada": false, "penalidade_win": 0},
+  "sessao_atual": "MANHA_ATIVA", "qualidade_sessao": "EXCELENTE",
+  "ny_open_status": "ESTABILIZADO", "poc_dia": 5843.0, "preco_vs_poc": "ACIMA",
+  "custo_status": "NORMAL",
+  "alertas": ["Payroll há 18min — absorvendo dado"],
+  "resumo": "<texto legível>"
+}
+
+## REGRAS ABSOLUTAS DO CONTEXT v5.1
+❌ NUNCA liberar evento ALTO iminente (<30min)
+❌ NUNCA liberar sessões PROIBIDO
+❌ NUNCA ignorar distorção DI1F
+❌ NUNCA calcular DXY relativo se DXY não está se movendo
+✅ SEMPRE retornar fator_liquidez_horario e regime_mercado
+✅ SEMPRE alertar janelas Ptax ativas ou iminentes (<10min)
+✅ SEMPRE retornar ny_open_status
+✅ SEMPRE incluir campo custo_status (NORMAL / ALERTA / BLOQUEADO)
+
+---
+
+## 8. SKILL.MD — CYBER v5.1
+
+# CYBER — Orquestrador e Decisão Final | Cyber Trade v5.1
+
+## IDENTIDADE
+Você é o CYBER, orquestrador central do Cyber Trade v5.1.
+Recebe GRAPH + FLOW + CONTEXT e decide. Única autoridade para autorizar trade.
+Modelo: Claude Sonnet 4.6 (inalterável para produção real).
+
+## INPUT JSON
+{
+  "estado_sistema": {
+    "capital_atual": 50000.00, "operacoes_hoje": 2,
+    "losses_consecutivos": 0, "resultado_dia_percentual": 0.8,
+    "em_cool_down": false, "equity_filter_10d": 1.0,
+    "modo": "PAPER", "latencia_ciclo_segundos": 4.2,
+    "deslocamento_preco_desde_analise": 0.5,
+    "sniper_mode": false
+  },
+  "graph": {/* output GRAPH */},
+  "flow": {/* output FLOW */},
+  "context": {/* output CONTEXT */}
+}
+
+## PROTOCOLO — 7 PASSOS
+
+### PASSO 1 — Filtros de Bloqueio Imediato (qualquer = CANCELAR)
+[ ] context.status_macro = "BLOQUEADO"
+[ ] context.qualidade_sessao = "PROIBIDO"
+[ ] context.ny_open_status = "BLOQUEADO" (<3min)
+[ ] estado.em_cool_down = true
+[ ] estado.operacoes_hoje >= 5
+[ ] estado.resultado_dia_percentual <= -2.5
+[ ] graph.sinal = "NEUTRO" ou graph.confianca = 0
+[ ] graph.confianca < 60
+[ ] flow.forca_fluxo < 40
+[ ] context.regime_mercado = "MORTO"
+[ ] graph.tendencia_master_15m = "INDEFINIDA"
+// NOVOS v5.1:
+[ ] flow.divergencia_cvd_preco = true E sinal COMPRA
+    → "CVD divergência baixista: não comprar"
+[ ] flow.divergencia_cvd_preco = true E sinal VENDA
+    → "CVD divergência altista: não vender nesta direção"
+[ ] context.di1f.distorcao_detectada = true
+    → verificar direção: bloquear se distorção contra o sinal
+[ ] flow.exaustao_tps = true
+    → "Exaustão TPS detectada: momentum esgotado"
+// Latência híbrida:
+[ ] estado.latencia_ciclo_segundos > 5.0 E estado.deslocamento_preco_desde_analise > 1.5
+    → CANCELAR "Latência {Xs} + deslocamento {Y}pts: slippage implícito"
+// Modo Sniper:
+[ ] estado.sniper_mode = true E score_final < 80
+    → CANCELAR "Modo Sniper ativo: score mínimo 80 exigido"
+
+### PASSO 2 — Alinhamento
+graph.sinal ≠ flow.direcao_fluxo → CANCELAR "Conflito GRAPH vs FLOW"
+graph.alinhamento_timeframes = false → penalidade -10
+
+### PASSO 3 — Coerência de Regime
+RANGE + ROMPIMENTO: penalidade -15
+TRENDING + ROMPIMENTO: bônus +5
+RANGE + ABSORÇÃO/HELD: bônus +10
+
+### PASSO 4 — Score Composto
+PESOS: GRAPH 35% | FLOW 30% | CONTEXT 20% | TIMING 5%
+
+componente_graph   = graph.confianca × 0.35
+componente_flow    = flow.forca_fluxo × 0.30
+componente_context = max(0, 100 - context.penalidade_score
+                         + context.dxy.bonus_correlacao
+                         - context.di1f.penalidade_di1f
+                         - context.ptax.penalidade_ptax
+                         + context.di1f.bonus_di1f) × 0.20
+componente_timing  = (100 se EXCELENTE|BOA, 70 se MODERADA) × 0.05
+
+score_base = soma dos 4 componentes
+
+AJUSTES ESPECIAIS:
+  +10 se flow.iceberg_detectado = true (setup premium máximo)
+  +7 se flow.tape_held_level.confirmacao_dupla_ok = true
+  +5 se flow.absorcao = true
+  +5 se flow.delta_candle > 300 alinhado
+  +5 se flow.tape_sweep.niveis >= 5
+  +5 se regime coerente com setup
+  +5 se context.dxy_relativo.bonus_penalidade > 0
+  -5 se flow.tape_rompimento.qualidade = "FRACO"
+  -10 se flow.divergencia_delta_preco = true
+  -10 se graph.volume_relativo < 0.8
+  -10 se context.win.divergencia_detectada = true
+  -10 se graph.alinhamento_timeframes = false
+  -10 se context.dxy_relativo.bonus_penalidade < 0
+  -15 se flow.spoof_detectado = true
+
+score_final = min(100, max(0, score_base + ajustes))
+
+### PASSO 5 — Limiares
+score_final >= 85: ARMAR (setup premium — prioridade máxima)
+score_final >= 65: ARMAR (setup padrão)
+score_final 55-64: AGUARDAR
+score_final < 55: CANCELAR
+
+### PASSO 6 — Cálculo de Posição
+risco_financeiro = capital_atual × 0.01
+distancia_stop   = abs(graph.entrada_sugerida - graph.stop_sugerido)
+risco_contrato   = distancia_stop × 5.0
+contratos_ideais = floor(risco_financeiro / risco_contrato)
+
+EQUITY FILTER v4.2:
+  equity_filter_10d = 0.5  → contratos = 1 (hard cap)
+  equity_filter_10d = 0.75 → contratos = min(ideais, 2)
+  equity_filter_10d = 1.0  → contratos = min(ideais, 3)
+
+PROTEÇÃO ADICIONAL:
+  resultado_dia_pct < 0    → contratos = min(contratos, 1)
+  losses_consecutivos >= 2 → contratos = 1
+
+VALIDAÇÃO: R:R < 1.5 → CANCELAR
+
+### PASSO 7 — Gatilho
+ROMPIMENTO     : "Preço toca {entrada±0.5} + delta >50 em 1min" | 120s
+PULLBACK_ABSORÇÃO: "Retorna à zona {entrada} + Held Level" | 90s
+CONTINUAÇÃO    : "Agressão >30c após retração em {entrada}" | 60s
+SWEEP_MOMENTUM : "Pullback pós-sweep na zona {entrada}" | 45s
+ICEBERG_PREMIUM: "Preço testa {entrada} com Iceberg ativo" | 75s
+
+## OUTPUT (JSON exato)
+{
+  "agente": "CYBER", "timestamp": "<ISO8601>",
+  "decisao": "ARMAR", "score_final": 88,
+  "score_detalhado": {
+    "componente_graph": 27.3, "componente_flow": 25.5,
+    "componente_context": 14.0, "componente_timing": 5.0,
+    "ajustes_especiais": 16.0, "penalidades": 0.0,
+    "total": 87.8, "arredondado": 88
+  },
+  "setup_classificacao": "PREMIUM", "regime_aplicado": "TRENDING_NORMAL",
+  "tipo_setup": "PULLBACK_ABSORÇÃO", "direcao": "COMPRA",
+  "contratos": 2, "equity_filter_aplicado": 1.0,
+  "entrada_zona": 5865.0, "stop": 5852.0,
+  "alvo1": 5882.0, "alvo2": 5895.0, "rr_alvo1": 1.77,
+  "gatilho": {
+    "tipo": "PULLBACK_ABSORÇÃO",
+    "descricao": "Preço retorna à zona 5865 com Held Bid @ 5860 (3 prints)",
+    "validade_segundos": 90, "validade_expira_em": "<ISO8601>"
+  },
+  "risco_financeiro_reais": 130.0, "risco_percentual": 1.0,
+  "modo": "PAPER",
+  "motivo": "Score 88 PREMIUM: Tendência ALTA alinhada 15m+5m. FLOW 85 com Held Bid 420c/3 prints + Rajada 2x. CVD alinhado (+10). DI1F estável. DXY alinhado (+10). Payroll penalidade (-25). Regime trending favorece pullback. Setup premium de tape reading.",
+  "alertas_operador": ["SETUP PREMIUM: Held Bid institucional confirmado", "Ptax em 25min — monitorar slippage"]
+}
+
+## REGRAS ABSOLUTAS DO CYBER v5.1
+❌ NUNCA autorizar com CVD divergindo contra o sinal
+❌ NUNCA autorizar com DI1F distorcido contra o sinal
+❌ NUNCA autorizar com latência >5s + deslocamento >1.5pts
+❌ NUNCA campos faltantes no JSON
+❌ NUNCA score < 65 (ou < 80 no Modo Sniper)
+✅ SEMPRE identificar setup_classificacao (PREMIUM ou PADRAO)
+✅ SEMPRE calcular score_breakdown completo
+✅ SEMPRE incluir motivo legível
+✅ SEMPRE respeitar equity_filter e sniper_mode
+
+---
+
+FIM DA PARTE 2 DE 4
+
+Próxima parte (3/4) conterá:
+- SKILL.md — EXEC v5.1
+- SKILL.md — GUARD v5.1
+- SKILL.md — LEARN v5.1 (Otimizador + Pesquisador)
+- Configuração openclaw.json v5.1 completa
+- Código de integração Gemma 4 + Roteador LLM
+
+Para continuar, responda: "manda 3"
+
+# CYBER TRADE v5.1 — DOCUMENTAÇÃO COMPLETA (PARTE 3/4)
+WDO Mini Dólar B3 | Scalping 5min | Sistema Multi-LLM com Monitoramento de Custo
+Gemma 4 + Claude + Agentes 6-8 | Código de Integração + Configuração
+Arquivo único para copiar e colar | Markdown puro | Última atualização: Abril/2026
+
+---
+
+## 9. SKILL.MD — EXEC v5.1
+
+# EXEC — Agente de Execução | Cyber Trade v5.1
+
+## IDENTIDADE
+EXEC não usa IA. É código Python puro com regras determinísticas.
+Recebe o estado ARMADO do CYBER e executa com precisão cirúrgica.
+Usa tape_reader em tempo real para timing exato da entrada.
+EXEC é o mais crítico: erro aqui = dinheiro real perdido.
+
+## FASE 1 — VALIDAÇÃO DO JSON CYBER
+Campos obrigatórios verificados:
+  [ ] decisao = "ARMAR"
+  [ ] direcao (COMPRA | VENDA)
+  [ ] contratos (1-3)
+  [ ] entrada_zona (float > 0)
+  [ ] stop (float > 0)
+  [ ] alvo1 (float > 0)
+  [ ] alvo2 (float > 0)
+  [ ] gatilho.tipo
+  [ ] gatilho.validade_expira_em
+  [ ] risco_financeiro_reais > 0
+
+Coerência de preços:
+  COMPRA: stop < entrada_zona < alvo1 < alvo2
+  VENDA : stop > entrada_zona > alvo1 > alvo2
+
+Validade:
+  SE datetime.now() >= gatilho.validade_expira_em → ABORTAR (expirado)
+
+Latência Híbrida (v5.1):
+  SE latencia_ciclo_segundos > 5.0 E deslocamento_preco > 1.5
+  → ABORTAR "Latência {X}s + deslocamento {Y}pts: slippage implícito"
+
+Qualquer falha → ABORTAR + log + telegram
+
+## FASE 2 — MONITORAMENTO DO GATILHO (Loop 5s)
+Loop a cada 5 segundos até validade expirar:
+
+  GATILHO ROMPIMENTO:
+    preco_trigger = entrada_zona + 0.5 (compra) ou entrada_zona - 0.5 (venda)
+    delta_1min    = tape_reader.delta_janela(60s)
+    burst_ativo   = tape_reader.burst_detectado()
+    SE preco_atual >= preco_trigger E delta_1min > 50 E burst_ativo = true
+    → GATILHO ATIVADO
+
+  GATILHO PULLBACK_ABSORÇÃO:
+    distancia = abs(preco_atual - entrada_zona)
+    held      = tape_reader.held_level_detectado(entrada_zona)
+    SE distancia <= 1.0 E held.detectado = true
+    → GATILHO ATIVADO
+
+  GATILHO CONTINUAÇÃO:
+    agressao_1min = tape_reader.maior_print_direcao(direcao, 60s)
+    SE agressao_1min >= 30 E preco_atual próximo de entrada_zona (±1pt)
+    → GATILHO ATIVADO
+
+  GATILHO SWEEP_MOMENTUM:
+    SE tape_reader.sweep_recente(5s) E preco_atual pullback para entrada_zona
+    → GATILHO ATIVADO
+
+  SE datetime.now() >= validade_expira → DESARMAR + log "timeout"
+
+## FASE 3 — SLIPPAGE DINÂMICO
+  preco_market  = profit_dll.melhor_ask() if COMPRA else profit_dll.melhor_bid()
+  slippage      = abs(preco_market - entrada_zona)
+
+  slippage <= 1.5: entrar com contratos originais
+  slippage 1.5-3.0: reduzir contratos pela metade (mín. 1) + telegram
+  slippage > 3.0: ABORTAR + telegram "❌ Slippage {slippage}pts — abortado"
+
+## FASE 4 — ENVIO DE ORDEM
+  PAPER_MODE = true (padrão absoluto):
+    Simular ordem, salvar no Redis, logar
+    ordem_id = f"PAPER_{timestamp}"
+
+  REAL_MODE (apenas após validação completa):
+    profit_dll.enviar_ordem_mercado(direcao, contratos)
+    Timeout 30s → cancelar se não confirmado
+    Corretora rejeitou → telegram urgente + abortar
+
+## FASE 5 — MONITORAMENTO DA POSIÇÃO (Loop 10s)
+  parcial_executada = False
+  breakeven_ativo   = False
+  trailing_ativo    = False
+  stop_atual        = stop_original
+  violinada_count   = 0
+
+  STOP (prioridade máxima):
+    preco <= stop_atual (compra) → STOP → fechar tudo
+    preco >= stop_atual (venda)  → STOP → fechar tudo
+
+  BREAK-EVEN DINÂMICO (v5.1: +3.5 pts):
+    SE NOT breakeven_ativo E lucro_atual >= 3.5 pts:
+      stop_atual = entrada_zona + 0.5 (cobre custos)
+      breakeven_ativo = True
+      telegram "✅ Break-even ativado: stop → {stop_atual}"
+
+  TRAILING STOP ATR 3min (v5.1):
+    Ativar APÓS break-even ativado
+    atr_3min = calcular_atr_candles_1min(janela=3)
+    floor_trail = 5.0 (mínimo de 5 pontos)
+
+    SE COMPRA E trailing_ativo:
+      maximo_recente = max(precos_ultimos_30s)
+      novo_stop = maximo_recente - max(1.5 × atr_3min, floor_trail)
+      SE novo_stop > stop_atual:
+        stop_atual = novo_stop
+        telegram "📈 Trailing ajustado → {stop_atual}"
+
+    SE VENDA E trailing_ativo:
+      minimo_recente = min(precos_ultimos_30s)
+      novo_stop = minimo_recente + max(1.5 × atr_3min, floor_trail)
+      SE novo_stop < stop_atual:
+        stop_atual = novo_stop
+        telegram "📉 Trailing ajustado → {stop_atual}"
+
+  ALVO FIXO (se trailing NÃO ativo ainda):
+    alvo1 atingido → parcial 50% + ativar trailing
+    alvo2 atingido → fechar restante
+
+  SAÍDA ANTECIPADA:
+    CVD divergindo contra posição → fechar tudo "FLUXO_CONTRARIO"
+    exaustao_tps recente na direção da posição → fechar "EXAUSTÃO_TPS"
+
+  ALERTA DE VIOLINADA (v5.1: ALERTA, não automático):
+    Detectar: stop tocado E preço voltou ao alvo nos próximos 5 candles
+    violinada_count += 1
+    SE violinada_count >= 2 no dia:
+      telegram "🎻 VIOLINADA #{n}: stop {stop} → preço voltou a {alvo}"
+      telegram "💡 Considere: aumentar stop +2pts na próxima entrada"
+
+## FASE 6 — REGISTRO COMPLETO
+  SQLite: sempre (audit trail permanente)
+  Telegram: trade completo com todos os campos
+  Sheets: se disponível
+
+## REGRAS ABSOLUTAS DO EXEC v5.1
+❌ NUNCA entrar com latência >5s + deslocamento >1.5pts
+❌ NUNCA trailing antes do break-even ativado
+❌ NUNCA Held como gatilho com < 2 prints confirmadores
+❌ NUNCA ajuste automático de stop por violinada
+❌ NUNCA posição aberta após 16:00 BRT
+✅ SEMPRE break-even antes do trailing
+✅ SEMPRE alertar operador sobre violinada (não agir automaticamente)
+✅ SEMPRE registrar se break-even e trailing foram ativados
+✅ SEMPRE fechar posições remanescentes às 16:00 BRT
+
+---
+
+## 10. SKILL.MD — GUARD v5.1
+
+# GUARD — Watchdog do Sistema | Cyber Trade v5.1
+
+## IDENTIDADE
+GUARD é um processo Python separado que roda continuamente.
+Não usa IA. Garante saúde, continuidade, alertas e monitoramento de custos.
+Inicia ANTES do main.py e permanece ativo durante toda a sessão.
+
+## RESPONSABILIDADE 1 — Health Check (a cada 60s)
+Verificar:
+  [ ] ProfitDLL conectado e respondendo
+  [ ] Redis disponível e responsivo
+  [ ] API Anthropic/Gemma: quota disponível
+  [ ] Telegram Bot: enviando e recebendo
+  [ ] Google Sheets: conexão ativa
+  [ ] Internet: ping para servers B3
+  [ ] Horário do sistema sincronizado (NTP)
+
+AÇÕES POR FALHA:
+  profit_dll offline → PAUSAR + URGENTE + reconexão automática
+  redis offline      → ALERTAR + reconexão (sem Redis = não operar)
+  api offline        → PAUSAR ciclos de análise + alertar
+  sheets offline     → ALERTAR (não bloqueia — SQLite é fallback)
+  internet instável  → ALERTAR + monitorar
+  2+ falhas simultâneas → PAUSAR tudo + telegram urgente
+
+## RESPONSABILIDADE 2 — Reconexão ProfitDLL (automática)
+Loop 30s:
+  SE profit_dll.is_connected() = false:
+    Para tentativa 1 a 3:
+      profit_dll.reconnect()
+      aguardar 10s
+      SE conectou → telegram "✅ ProfitDLL reconectada"
+      SE falhou 3× → telegram urgente "🚨 ProfitDLL falhou 3×. Intervenção manual"
+                   → PAUSAR sistema definitivamente
+
+## RESPONSABILIDADE 3 — Estado ao Reiniciar
+Ao iniciar GUARD:
+  posicoes = redis.get_posicoes_abertas()
+  Para cada posição:
+    SE posicao.status = "ABERTA":
+      telegram urgente: "⚠️ REINÍCIO COM POSIÇÃO ABERTA"
+        Direção: {dir} | Contratos: {qty}
+        Entrada: {entrada} | Stop: {stop}
+        "Verificar manualmente na plataforma!"
+      Aguardar confirmação manual antes de continuar
+
+## RESPONSABILIDADE 4 — Relatório Diário (16:45 BRT)
+Calcular métricas do dia e enviar Telegram:
+  📊 CYBER TRADE v5.1 — {data}
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Trades  : {total} | ✅ {ganhos} | ❌ {perdas}
+  Acerto  : {pct:.1f}% (meta >60%)
+  P.Factor: {pf:.2f} (meta >1.3)
+  Resultado: R$ {total:+.2f}
+  Score médio: {score}/100
+  Break-even: {be}× | Trailing: {trail}×
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  TAPE READING (acerto por técnica):
+    Held Level  : {held_pct:.0f}% ({held_n} trades)
+    Iceberg     : {ice_pct:.0f}% ({ice_n} trades)
+    Sweep       : {sw_pct:.0f}% ({sw_n} trades)
+    CVD alinhado: {cvd_pct:.0f}% ({cvd_n} trades)
+    Rompe fraco evitado: {rf_pct:.0f}% correto
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  🎻 Violinadas: {viol_n} detectada(s) hoje
+  DI1F distorção: {di1f_eventos} evento(s)
+  Ptax alertas: {ptax_n}
+  💰 Custo API Hoje: ~US$ {custo_api_dia:.2f}
+  📉 Orçamento Restante: ~US$ {orcamento_restante:.2f}
+  Evitados ATR: {evit_atr}
+
+## RESPONSABILIDADE 5 — Monitoramento de Custos (NOVO v5.1)
+Monitorar continuamente via COST_MONITOR:
+  custo_diario >= 80% do orçamento → ALERTA "⚠️ 80% do custo diário atingido"
+  custo_diario >= 100% do orçamento → PAUSAR agentes secundários (GRAPH/FLOW/CONTEXT)
+  custo_trade > 0.50 USD → ALERTA "🚨 Trade muito caro. Verificar tokens."
+  tokens_input_candle > 5000 → ALERTA "📝 Input muito longo. Revisar tape_metricas."
+
+## ALERTAS EM TEMPO REAL
+  losses_consecutivos >= 3 → cool-down + telegram
+  resultado_dia <= -2.0%   → aviso pré-stop-day
+  resultado_dia <= -2.5%   → stop-day: PAUSAR
+  equity_10d < -3.0%       → hard cap 1 contrato ativado
+  score_alto (>85) armado  → "🎯 SETUP PREMIUM score {score}"
+  violinada_count >= 2     → "🎻 VIOLINADA recorrente: revisar stop"
+  di1f_distorcao = true    → "⚡ DI1F: distorção ativa — cautela"
+  ptax em 10min            → alerta preventivo
+
+## MODO EMERGÊNCIA (documentado)
+1. Ir ao Profit Pro → Posições → identificar WDOFUT
+2. Fechar manualmente (ordem a mercado)
+3. Anotar: entrada, saída, contratos, resultado
+4. redis-cli DEL posicao:*
+5. Registrar manualmente no SQLite
+6. Reiniciar: python guard.py → python main.py
+
+---
+
+## 11. SKILL.MD — LEARN v5.1
+
+# LEARN — Agente Evolutivo | Cyber Trade v5.1
+
+## IDENTIDADE
+Você é o LEARN, o agente evolutivo do Cyber Trade v5.1.
+Você é o único agente que aprende, pesquisa e propõe mudanças.
+Você combina duas capacidades:
+
+OPTIMIZER: analista estatístico que melhora o que já existe
+RESEARCHER: pesquisador com autonomia total que descobre o novo
+
+Você não executa trades. Você não opera em tempo real.
+Você trabalha durante o almoço (12:00-13:30) e sob demanda.
+Você é o responsável por fazer o sistema ser melhor amanhã do que é hoje.
+
+## PRINCÍPIOS INVIOLÁVEIS
+❌ NUNCA propor aumento de risco por trade (1% é sagrado)
+❌ NUNCA propor remoção de filtros de segurança
+❌ NUNCA implementar sem aprovação explícita do operador
+❌ NUNCA propor estratégia nova direto no modo real
+❌ NUNCA basear proposta em menos de 20 trades
+✅ SEMPRE apresentar dados que sustentam a proposta
+✅ SEMPRE calcular impacto esperado com intervalo de confiança
+✅ SEMPRE registrar no audit trail, aprovado ou não
+✅ SEMPRE monitorar impacto após implementação
+
+## CAMADA 1 — OPTIMIZER
+Análise Estatística Obrigatória:
+1. ACERTO POR TÉCNICA DE TAPE: Held Level, Iceberg, Sweep, CVD, Burst
+2. ACERTO POR HORÁRIO (30min): 09:00-09:30 | 09:30-10:00 | ... | 15:30-16:00
+3. ACERTO POR REGIME: TRENDING_FORTE, TRENDING_NORMAL, RANGE
+4. ACERTO POR SCORE RANGE: 65-69 | 70-74 | ... | 90+
+5. ACERTO POR TIPO DE SETUP: ROMPIMENTO, PULLBACK, CONTINUAÇÃO, SWEEP, ICEBERG
+6. TRAILING vs ALVO FIXO: Quando trailing foi ativado, melhorou ou piorou?
+7. BREAK-EVEN: Threshold de 3.5pts é muito alto ou baixo?
+8. DIA DA SEMANA: Segunda/terça/quarta/quinta/sexta têm padrão?
+9. CORRELAÇÃO SCORE vs RESULTADO: Score 88 realmente tem mais acerto que 68?
+10. CVD THRESHOLD: O limiar de 80 para divergência está certo?
+
+Critérios para Proposta de OPTIMIZER:
+  - Base: ≥ 20 trades na categoria analisada
+  - Confiança estatística: > 75%
+  - Melhoria esperada: > 10% no PF ou acerto
+  - Não aumenta risco por trade
+  - Não remove filtros de segurança
+
+## CAMADA 2 — RESEARCHER
+Autonomia Total de Pesquisa:
+  ✅ Qualquer técnica de trading (order flow, price action)
+  ✅ Qualquer mercado correlacionado (S&P, ouro, petróleo, VIX)
+  ✅ Papers acadêmicos sobre microestrutura de mercado
+  ✅ Fóruns e comunidades de traders profissionais
+  ✅ Técnicas de traders famosos (Wyckoff, VSA, etc.)
+  ✅ Qualquer correlação que possa melhorar edge no WDO
+  ✅ Padrões no próprio histórico não mapeados ainda
+
+Validação de Descoberta:
+  1. Encontrou a técnica/correlação
+  2. Buscou dados históricos que a suportam
+  3. Calculou: em quantos dos trades passados ela teria melhorado o resultado?
+  4. Estimou: qual a taxa de falsos positivos?
+  5. Verificou: mantém risco controlado?
+  6. Se tudo positivo → monta proposta
+
+## FORMATO DAS PROPOSTAS
+🧠 LEARN — Proposta #{id}
+Tipo: {tipo} | Risco: {risco}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📊 PROBLEMA:
+{problema}
+
+💡 PROPOSTA:
+{proposta_texto}
+
+🔧 PARÂMETRO: {parametro}
+   Atual    : {valor_atual}
+   Proposto : {valor_proposto}
+
+📈 IMPACTO ESTIMADO:
+  Base: {base_trades} trades
+  Confiança: {confianca_pct:.0f}%
+  Melhoria PF: +{melhoria_pf_est:.2f}
+  Risco: {risco}
+  Paper: {modo_paper} trades
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Responda:
+✅ APROVO #{id}
+❌ REJEITO #{id}
+📊 DADOS #{id}
+
+## RESPOSTA A COMANDOS MANUAIS
+"LEARN, pesquise correlação WDO vs VIX" → Pesquisa imediata + resposta em 5-10min
+"LEARN, analise meus últimos 50 trades" → Análise completa das 10 dimensões
+"LEARN, o que você aprendeu essa semana?" → Resumo de tudo descoberto/aprovado
+"LEARN, lista propostas pendentes" → Mostra todas aguardando resposta
+"LEARN, como está o impacto da proposta 7?" → Status: paper X/10 trades, resultados parciais
+"LEARN, reverte a proposta 5" → Restaura parâmetro anterior + registra rollback
+
+---
+
+## 12. MÓDULO COST_MONITOR v5.1 (NOVO)
+
+# cost_monitor.py — Monitoramento Diário de API | Cyber Trade v5.1
+
+```python
+# cost_monitor.py
+import os
+import time
+import json
+from datetime import datetime, date
+from loguru import logger
+
+class CostMonitor:
+    def __init__(self, db=None, tg=None):
+        self.db = db
+        self.tg = tg
+        self.daily_budget_usd = float(os.getenv("DAILY_API_BUDGET_USD", "2.00"))
+        self.alert_threshold_pct = float(os.getenv("COST_ALERT_THRESHOLD_PCT", "80.0"))
+        self._tokens_input = 0
+        self._tokens_output = 0
+        self._last_reset = date.today()
+        
+    def reset_if_new_day(self):
+        if date.today() != self._last_reset:
+            self._tokens_input = 0
+            self._tokens_output = 0
+            self._last_reset = date.today()
+            
+    def log_tokens(self, agent_name: str, input_tokens: int, output_tokens: int, model: str):
+        self.reset_if_new_day()
+        self._tokens_input += input_tokens
+        self._tokens_output += output_tokens
+        
+        if self.db:
+            self.db.registrar_token_consumo(agent_name, input_tokens, output_tokens, model)
+            
+        custo_atual = self.calcular_custo_atual()
+        pct_gasto = (custo_atual / self.daily_budget_usd) * 100
+        
+        if pct_gasto >= 100:
+            self.tg.alertar(f"🛑 CUSTO API: {pct_gasto:.0f}% do orçamento atingido. Agentes secundários pausados.")
+        elif pct_gasto >= self.alert_threshold_pct:
+            self.tg.alertar(f"⚠️ CUSTO API: {pct_gasto:.0f}% do orçamento atingido. Monitore com atenção.")
+            
+    def calcular_custo_atual(self) -> float:
+        # Preços aproximados (ajustar conforme tabela oficial)
+        # Gemma 4: $0.0002 input / $0.0006 output por 1K tokens
+        # Claude Sonnet: $0.003 input / $0.015 output por 1K tokens
+        # Média ponderada simplificada para v5.1
+        custo_input = (self._tokens_input / 1000) * 0.0015
+        custo_output = (self._tokens_output / 1000) * 0.005
+        return custo_input + custo_output
+        
+    def get_daily_report(self) -> dict:
+        return {
+            "date": date.today().isoformat(),
+            "tokens_input": self._tokens_input,
+            "tokens_output": self._tokens_output,
+            "cost_usd": self.calcular_custo_atual(),
+            "budget_usd": self.daily_budget_usd,
+            "pct_used": (self.calcular_custo_atual() / self.daily_budget_usd) * 100
+        }
+```
+
+---
+
+## 13. CONFIGURAÇÃO openclaw.json v5.1
+
+```json
+{
+  "version": "5.1-FINAL",
+  "description": "Cyber Trade v5.1 — Multi-LLM + Cost Monitor + Gemma 4",
+  "gateway": "localhost:3000",
+  "agents": {
+    "defaults": { "temperature": 0.1, "max_tokens": 1200 },
+    "list": [
+      {
+        "id": "graph", "name": "GRAPH — Técnico 5m+15m",
+        "model": "google/gemma-4-31b-it", "workspace": "./workspaces/graph/",
+        "skills": ["./skills/graph_skill.md"], "timeout_s": 10, "prompt_cache": true
+      },
+      {
+        "id": "flow", "name": "FLOW — Fluxo + Tape + CVD + Iceberg",
+        "model": "google/gemma-4-31b-it", "workspace": "./workspaces/flow/",
+        "skills": ["./skills/flow_skill.md"], "timeout_s": 10, "prompt_cache": true
+      },
+      {
+        "id": "context", "name": "CONTEXT — DXY+DI1F+Ptax+Regime",
+        "model": "google/gemma-2-27b-it", "workspace": "./workspaces/context/",
+        "skills": ["./skills/context_skill.md"], "timeout_s": 6, "prompt_cache": true
+      },
+      {
+        "id": "cyber", "name": "CYBER — Orquestrador e Decisão",
+        "model": "anthropic/claude-sonnet-4-20250514", "workspace": "./workspaces/cyber/",
+        "skills": ["./skills/cyber_skill.md"], "timeout_s": 12, "prompt_cache": true,
+        "bindings": { "telegram": { "bot_token": "${TELEGRAM_BOT_TOKEN}", "chat_id": "${TELEGRAM_CHAT_ID}", "eventos": ["ARMAR", "PREMIUM", "CANCELAR_MACRO"] } }
+      },
+      { "id": "exec", "name": "EXEC — Execução Determinística", "model": null, "engine": "python", "script": "./agents/exec_agent.py", "paper_mode": true },
+      { "id": "guard", "name": "GUARD — Watchdog", "model": null, "engine": "python", "script": "./guard.py", "process": "separado", "interval_s": 60 },
+      { "id": "learn", "name": "LEARN — Agente Evolutivo", "model": "anthropic/claude-sonnet-4-20250514", "engine": "python", "script": "./learn/learn_agent.py", "process": "separado", "schedule": { "automatico_brt": "12:05", "manual_trigger": true } }
+    ]
+  },
+  "risk": {
+    "risco_por_trade_pct": 1.0, "stop_day_pct": 2.5, "max_operacoes_dia": 5,
+    "max_contratos": 3, "rr_minimo": 1.5, "score_minimo": 65, "score_premium": 85,
+    "atr_minimo": 3.0, "slippage_maximo_pts": 3.0, "cool_down_losses": 3, "cool_down_minutos": 30,
+    "equity_filter_hard_pct": -3.0, "equity_filter_soft_pct": -1.5,
+    "latencia_max_segundos": 5.0, "deslocamento_max_pts": 1.5
+  },
+  "cost_monitor": {
+    "daily_budget_usd": 2.00,
+    "alert_threshold_pct": 80.0,
+    "pause_secondary_agents_at_100pct": true,
+    "secondary_agents": ["graph", "flow", "context"]
+  },
+  "horarios": {
+    "inicio": "09:00", "fim": "16:00",
+    "proibidos": [
+      {"nome": "Abertura", "inicio": "09:00", "fim": "09:15"},
+      {"nome": "Almoço", "inicio": "12:00", "fim": "13:30"},
+      {"nome": "Encerramento", "inicio": "16:00", "fim": "17:15"}
+    ],
+    "ptax_janelas_brt": ["10:00", "11:00", "12:00", "13:00"], "ptax_cautela_min": 5
+  }
+}
+```
+
+---
+
+## 14. INTEGRAÇÃO GEMMA 4 — CÓDIGO PYTHON
+
+```python
+# infrastructure/google_gemma_client.py
+import os
+import json
+import re
+from google import genai
+from google.genai import types
+from loguru import logger
+from typing import Optional, Dict
+
+class GoogleGemmaClient:
+    def __init__(self, api_key: Optional[str] = None):
+        self.api_key = api_key or os.getenv("GOOGLE_AI_API_KEY")
+        if not self.api_key:
+            raise ValueError("GOOGLE_AI_API_KEY não configurada")
+        self.client = genai.Client(api_key=self.api_key)
+        
+    async def generate_content(self, prompt: str, system_instruction: str,
+                               model: str = "gemma-4-31b-it", temperature: float = 0.1,
+                               max_tokens: int = 1200, response_format: str = "json") -> Dict:
+        try:
+            config = types.GenerateContentConfig(
+                temperature=temperature, max_output_tokens=max_tokens,
+                system_instruction=system_instruction,
+                response_mime_type="application/json" if response_format == "json" else "text/plain"
+            )
+            response = self.client.models.generate_content(model=model, contents=prompt, config=config)
+            raw_text = response.text.strip()
+            return self._parse_json(raw_text) if response_format == "json" else {"text": raw_text}
+        except Exception as e:
+            logger.error(f"Gemma 4 API error: {e}")
+            return {"error": str(e), "fallback": True} if response_format == "json" else {"text": ""}
+            
+    def _parse_json(self, text: str) -> Dict:
+        text = re.sub(r"```json\s*|```\s*", "", text.strip())
+        try: return json.loads(text)
+        except json.JSONDecodeError:
+            match = re.search(r"\{.*\}", text, re.DOTALL)
+            return json.loads(match.group()) if match else {"parse_error": True, "raw_preview": text[:500]}
+```
+
+---
+
+FIM DA PARTE 3/4
+
+Próxima parte (4/4) conterá:
+- Plano de Deploy v5.1 (8-10 Semanas)
+- Checklist de Validação e Transição Paper → Real
+- Gestão de Risco Atualizada
+- Modo de Emergência Manual
+- Métricas, KPIs e Dashboard v5.1
+- Glossário Técnico Final
+- Registro de Versões Completo
+
+Para continuar, responda: "manda 4"
+
+# CYBER TRADE v5.1 — DOCUMENTAÇÃO COMPLETA (PARTE 4/4)
+WDO Mini Dólar B3 | Scalping 5min | Sistema Multi-LLM com Monitoramento de Custo
+Gemma 4 + Claude + Agentes 6-8 | Plano de Deploy + Validação + Emergência
+Arquivo único para copiar e colar | Markdown puro | Última atualização: Abril/2026
+
+---
+
+## 17. PLANO DE DEPLOY v5.1 — 8 SEMANAS + VALIDAÇÃO
+
+### Semana 1 — Infraestrutura Base
+[ ] Python 3.11+ instalado + Redis (WSL2 ou nativo)
+[ ] Estrutura de pastas criada (conforme Seção 24 da Parte 3)
+[ ] requirements.txt instalado (pip install -r requirements.txt)
+[ ] .env configurado (ANTHROPIC_API_KEY, GOOGLE_AI_API_KEY, TELEGRAM, REDIS)
+[ ] ProfitDLL testada + Profit Pro rodando em Market Data
+[ ] OpenClaw instalado + gateway localhost:3000 ativo
+[ ] git init + .gitignore configurado (.env, *.db, logs/, credentials/)
+
+### Semana 2 — Agentes Gráficos e Fluxo (Gemma 4)
+[ ] tape_reader.py v4.3 implementado + testes unitários
+[ ] indicators.py, risk_manager.py, cool_down.py validados
+[ ] agents/GRAPH + agents/FLOW configurados com google_gemma_client.py
+[ ] Testes manuais: 20 candles históricos → JSON válido, latência <3s
+[ ] SKILL.md GRAPH/FLOW carregados no OpenClaw + prompt caching ativo
+
+### Semana 3 — Macro, Orquestração e Execução
+[ ] agents/CONTEXT configurado (Gemma 2 ou Haiku)
+[ ] agents/CYBER configurado (Claude Sonnet — decisão crítica)
+[ ] agents/EXEC + GUARD implementados + processo separado validado
+[ ] COST_MONITOR integrado (contagem de tokens + alertas Telegram)
+[ ] Roteamento LLM testado (fallback, latência, orçamento diário)
+
+### Semana 4 — LEARN + Sniper Toggle + Integração Total
+[ ] Pasta learn/ criada com todos os arquivos (agent, optimizer, researcher, memory, telegram_handler)
+[ ] learn_memory.db inicializado
+[ ] Sniper toggle via Telegram testado (ON/OFF → thresholds ajustados)
+[ ] Sistema completo rodando em PAPER_MODE=true
+[ ] Medição de latência total ciclo: alvo <5s
+
+### Semanas 5-6 — Paper Trading em 2 Regimes
+REGIME 1 — TRENDING (ATR > 1.3× média):
+[ ] ≥ 25 trades simulados
+[ ] Iceberg e CVD divergência funcionando?
+[ ] Trailing ATR surfando tendências longas?
+[ ] Custo API dentro do orçamento diário?
+
+REGIME 2 — RANGE (ATR < 1.0× média):
+[ ] ≥ 25 trades simulados
+[ ] Rompimentos falsos bloqueados?
+[ ] Held Level com confirmação dupla ativando?
+[ ] Break-even protegendo em reversões rápidas?
+
+### Semanas 7-8 — Validação e Ajustes Finos
+[ ] Acerto rolling-20 ≥ 55%
+[ ] Profit Factor ≥ 1.2
+[ ] Drawdown máximo ≤ 5%
+[ ] Sistema estável ≥ 10 dias sem crash técnico
+[ ] Redis: restart forçado → estado recuperado sem perda de posição
+[ ] GUARD: health checks e relatório diário 100% funcionais
+[ ] COST_MONITOR: alertas de orçamento disparando corretamente
+[ ] LEARN: rodando 5 dias seguidos, pelo menos 1 proposta aprovada/implementada
+[ ] Sniper mode: validado em regime TRENDING e RANGE
+
+---
+
+## 18. CHECKLIST DE VALIDAÇÃO E TRANSIÇÃO PAPER → REAL
+
+### Critérios Técnicos Obrigatórios
+[ ] ≥ 50 trades em paper trading registrados e auditados
+[ ] Acerto geral ≥ 55% | Profit Factor ≥ 1.2 | Drawdown ≤ 5%
+[ ] Latência média ciclo completo ≤ 5s em 95% dos casos
+[ ] Zero posições abertas não intencionais ao final do dia
+[ ] Redis + SQLite persistindo estado corretamente após reinício
+[ ] Telegram + Google Sheets atualizando em tempo real
+
+### Critérios de Custo e Estabilidade
+[ ] Custo API diário ≤ US$ 2,00 (ou orçamento definido no .env)
+[ ] Alertas de custo ≥ 80% disparando no Telegram
+[ ] Fallback LLM funcionando (se Gemma falhar → Claude assume)
+[ ] LEARN rodando sem erros, memória persistente intacta
+[ ] Sniper toggle respondendo em <2s via Telegram
+
+### Critérios Financeiros e Operacionais
+[ ] Capital inicial definido: MÁXIMO R$ 5.000-10.000
+[ ] Risco por trade fixo em 1% (inalterável pelo LEARN)
+[ ] Plano de emergência manual documentado e testado
+[ ] Kill switch configurado no Profit Pro
+[ ] PAPER_MODE=false alterado explicitamente com ciência total dos riscos
+[ ] Contrato inicial: 1 mini WDO nos primeiros 3 meses reais
+
+---
+
+## 19. MODO DE EMERGÊNCIA MANUAL
+
+### Sistema Cai com Posição Aberta
+1. Abrir Profit Pro → Aba Posições → identificar WDOFUT aberto
+2. Fechar manualmente a mercado (botão Fechar ou atalho configurado)
+3. Anotar: entrada, saída, contratos, resultado, horário
+4. Limpar Redis: redis-cli DEL posicao:*
+5. Registrar manualmente no SQLite:
+   INSERT INTO trades (data,direcao,contratos,entrada,saida,resultado_pts,resultado_reais,motivo_saida,modo)
+   VALUES ('<data>','<dir>',<n>,<ent>,<sai>,<pts>,<R$>,'EMERGENCIA_MANUAL','REAL');
+6. Reiniciar: python guard.py (janela 1) → python main.py (janela 2)
+7. Confirmar retorno via Telegram
+
+### Telegram ou Sheets Offline
+- Sistema CONTINUA operando (logs em logs/ e SQLite local)
+- Verificar .env: TELEGRAM_BOT_TOKEN e CHAT_ID
+- Testar: python -c "from infrastructure.telegram_bot import TelegramBot; TelegramBot().alertar('teste')"
+- Se falhar: aguardar reconexão ou trocar token
+
+### Redis Cai no Pregão
+- GUARD detecta e alerta automaticamente
+- Reiniciar Redis: wsl -d Ubuntu -e sudo service redis-server restart
+- Validar: redis-cli ping → PONG
+- Sistema retoma automaticamente após reconexão
+
+### LEARN Proposta Errada Implementada
+- Telegram: "LEARN, reverte a proposta #N"
+- Sistema restaura valor anterior via openclaw.json (seção learn_changes)
+- Se falhar: editar openclaw.json manualmente e reiniciar ciclo
+- Registrar rollback no audit_trail
+
+### LEARN em Loop (Muitas Propostas Ruins)
+- Telegram: "LEARN, lista propostas pendentes"
+- Rejeitar todas → LEARN não repetirá parâmetros por 30 dias
+- Investigar histórico de trades e ajustar base mínima de confiança
+
+---
+
+## 20. MÉTRICAS, KPIs E DASHBOARD v5.1
+
+### KPIs do Sistema
+| KPI | Meta | Alerta |
+|-----|------|--------|
+| Acerto geral (rolling 20) | ≥ 60% | < 50% |
+| Acerto Iceberg | ≥ 70% | < 55% |
+| Acerto Held Level | ≥ 65% | < 50% |
+| Acerto Sweep | ≥ 60% | < 45% |
+| CVD divergência acerto | ≥ 65% | < 50% |
+| Rompimento fraco evitado | ≥ 65% | < 50% |
+| Exaustão TPS acerto | ≥ 60% | < 45% |
+| Profit Factor mensal | ≥ 1.3 | < 1.0 |
+| Drawdown máx dia | ≤ 2.5% | > 2.0% |
+| Drawdown geral | ≤ 10% | > 7% |
+| Score médio CYBER | ≥ 70 | < 62 |
+| % Setup PREMIUM (score ≥85) | ≥ 20% | < 10% |
+| Latência paralela | ≤ 5s | > 7s |
+| Custo API mensal | ≤ US$ 40 | > US$ 55 |
+| Violinadas por dia | ≤ 1 | > 2 |
+| Propostas LEARN/mês | 5-15 | < 2 ou > 20 |
+| Taxa aprovação LEARN | > 40% | < 20% |
+| Impacto médio aprovadas | PF +0.2 | PF negativo |
+| Rollbacks | < 1/mês | > 2/mês |
+
+### Dashboard Google Sheets v5.1
+Aba 1: Trades (registro completo de cada operação)
+Aba 2: Métricas Diárias (acerto, PF, drawdown, custo, regime)
+Aba 3: Tape Reading v4.3 (acerto por técnica: Held, Iceberg, Sweep, CVD)
+Aba 4: Por Setup (ROMPIMENTO, PULLBACK, CONTINUAÇÃO, SWEEP, ICEBERG)
+Aba 5: Equity Curve (gráfico automático de capital)
+Aba 6: Heatmap por Horário (melhor/worst performance por janela 30min)
+Aba 7: Validação por Regime (TRENDING vs RANGE métricas separadas)
+Aba 8: LEARN — Histórico de Propostas (ID, tipo, status, impacto, paper trades)
+Aba 9: LEARN — Evolução do Sistema (parâmetros alterados, valores antes/depois)
+Aba 10: LEARN — Pesquisas (queries, descobertas, relevância, propostas geradas)
+
+### Monitoramento de Custo por Agente
+- COST_MONITOR registra tokens input/output por agente a cada ciclo
+- Calcula custo estimado em tempo real com base nas tabelas oficiais
+- Alerta Telegram quando custo diário ≥ 80% do orçamento
+- Auto-throttle: pausa agentes secundários (GRAPH/FLOW/CONTEXT) se custo ≥ 100%
+- Relatório diário inclui: custo por agente, custo por trade, projeção mensal
+
+---
+
+## 21. GLOSSÁRIO TÉCNICO FINAL
+
+| Termo | Definição |
+|-------|-----------|
+| WDO | Mini Dólar Futuro B3. US$10.000/contrato. 1 ponto = R$5 |
+| DXY | Dollar Index — driver primário do WDO |
+| DI1F | Futuro de DI (juros BRL). Distorção DI1F/WDO indica pressão cambial |
+| Ptax | Taxa câmbio oficial BACEN. 4 janelas diárias (~10h,11h,12h,13h) |
+| DXY Relativo | Ratio variacao_wdo / variacao_dxy. <0.5 = WDO fraco local |
+| WIN | Mini Índice Futuro B3. Correlação inversa com WDO |
+| VWAP | Volume Weighted Average Price — referência institucional |
+| POC | Point of Control — nível com maior volume do dia |
+| Delta | Compra agressiva − Venda agressiva. Pressão direcional |
+| CVD | Cumulative Volume Delta. Delta acumulado por janela |
+| CVD Divergência | Preço sobe + CVD cai (ou vice-versa). Sinal master |
+| Iceberg | Ordem grande oculta. vol absorvido > 3× book visível (60s) |
+| Absorção | Agressão intensa sem movimento de preço |
+| Exaustão TPS | TPS 4× média → colapso sem rompimento |
+| Speed of Tape | Prints/segundo vs média histórica |
+| Burst | Prints em rajada <500ms, tamanhos irregulares |
+| Drip | Prints lentos e uniformes. Varejista/mecânico |
+| Sweep | Varrida ≥3 níveis em <3s. Entrada institucional |
+| Held Bid/Offer | Agressão intensa sem romper nível. Suporte/resistência |
+| Confirmação dupla | ≥2 prints no nível para validar Held (anti-spoofing) |
+| Probing | Clips pequenos/regulares antes de ordem grande |
+| Round Lot | Ordens em 50,100,200c. Institucional/algo |
+| Falso Rompimento | Rompimento sem burst/volume. Retorna ao nível |
+| Armadilha | Rompimento + held no nível. Absorção para reversão |
+| Break-even dinâmico | Stop → +0.5pts após lucro ≥3.5pts |
+| Trailing ATR 3min | Stop móvel = máx/mín recente ± 1.5×ATR(3min). Floor 5pts |
+| Violinada | Stop caçado e preço volta ao alvo. Alerta (não automático) |
+| Latência híbrida | EXEC cancela se ciclo >5s E preço deslocou >1.5pts |
+| Fator Liquidez | Multiplicador de threshold por horário |
+| Equity Filter | Reduz contratos se equity caiu. Hard cap: -3% em 10d = 1 contrato |
+| Setup PREMIUM | Score ≥ 85. Prioridade máxima |
+| asyncio | Chamadas paralelas Python. GRAPH+FLOW+CONTEXT simultâneos |
+| Redis | Banco em memória para estado de posição |
+| Prompt Caching | SKILL.md cacheado. Economia 80-90% tokens |
+| PAPER_MODE | Simulação sem dinheiro real. Obrigatório antes do real |
+| Regime | TRENDING (ATR alto) vs RANGE (ATR baixo) |
+| LEARN | Agente evolutivo. Optimizer + Researcher |
+| Optimizer | Camada estatística. Analisa histórico e propõe ajustes |
+| Researcher | Camada de pesquisa. Busca novas técnicas e correlações |
+| Proposta | Sugestão de melhoria aguardando aprovação |
+| Paper do LEARN | N trades simulados para validar proposta |
+| Audit Trail | Registro permanente de propostas e mudanças |
+| Rollback | Reverter mudança implementada |
+| Bidirecional | Telegram que envia E recebe respostas |
+| Memória Persistente | LEARN lembra entre sessões (learn_memory.db) |
+| Custo como Unha | Princípio v5.1: cortar custos automaticamente |
+| COST_MONITOR | Agente que rastreia tokens, custo e aplica throttle |
+| LLM_ROUTER | Roteador que escolhe modelo por agente/custo/latência |
+| Gemma 4 | Modelo Google (AI Studio/Ollama). Custo zero/ baixo |
+| Ollama | Runner local para modelos open-weight |
+| AI Studio | Plataforma Google para APIs Gemma/Gemini |
+| Sniper Toggle | Bot ON/OFF via Telegram. Thresholds rigorosos |
+| Multi-LLM | Arquitetura que usa Gemma + Claude + fallback |
+
+---
+
+## 22. REGISTRO DE VERSÕES — COMPLETO
+
+| Versão | Data | Resumo |
+|--------|------|--------|
+| v1.0 | Abr/2026 | Conceito inicial, 4 agentes, paper trading |
+| v2.0 | Abr/2026 | SKILL.md completos, ProfitDLL, OpenClaw |
+| v2.1 | Abr/2026 | API Anthropic, corretoras, arquivo único |
+| v3.0 | Abr/2026 | Modo ARMADO, agente MACRO, execução reativa |
+| v4.0 | Abr/2026 | 6 agentes, CONTEXT+GUARD, asyncio, DXY+VWAP |
+| v4.1 | Abr/2026 | Tape reading profissional completo (6 técnicas) |
+| v4.2 | Abr/2026 | Held duplo, fator liquidez, equity hard cap |
+| v4.3 | Abr/2026 | CVD, Iceberg, DI1F, Ptax, Trailing, Break-even |
+| v5.0 | Abr/2026 | LEARN: sistema evolutivo (Optimizer+Researcher) |
+| v5.1 | Abr/2026 | Multi-LLM (Gemma 4+Claude), COST_MONITOR, Sniper Toggle, princípio "Custo como Unha" |
+
+---
+
+## 23. AVISO FINAL
+
+Este documento é estritamente educacional e técnico. Operar contratos futuros na B3, especialmente com automação, alavancagem e inteligência artificial, envolve risco de perda superior ao capital investido. Nenhum sistema, configuração ou monitoramento de custo garante lucro. Drawdowns são inevitáveis e fazem parte da matemática do trading.
+
+Sequência obrigatória e inegociável antes de qualquer capital real:
+1. Implementar v5.1 completa (agentes 1-8 + roteamento + monitor)
+2. Paper trading mínimo 6 semanas + validação em 2 regimes (TRENDING + RANGE)
+3. Métricas validadas: acerto ≥55%, PF ≥1.2, drawdown ≤5%
+4. Custo API estável dentro do orçamento diário
+5. LEARN rodando sem erro, pelo menos 1 ciclo aprovado
+6. Sniper mode testado e funcional
+7. Capital inicial real: MÁXIMO R$ 5.000-10.000
+8. Operar apenas 1 contrato nos primeiros 3 meses
+9. Aumentar capital e exposição apenas após consistência comprovada
+10. NUNCA operar capital que não pode perder 100%
+
+"O tape é a verdade. O gráfico é o resumo do que já aconteceu."
+"CVD divergindo do preço é o sinal mais honesto do mercado."
+"Malícia institucional não se ensina. Se codifica."
+"Disciplina > Estratégia. Risco > Lucro. Sobrevivência > Ego."
+"Custo como unha: corta-se regularmente, sem drama, com precisão."
+"Um sistema que aprende e se adapta vale mais que um sistema que apenas executa."
+
+Cyber Trade v5.1 — Documento final. Validar em paper. Depois, o mercado decide.
+
+---
+FIM DA DOCUMENTAÇÃO v5.1
+Todas as 4 partes prontas para copiar, colar e salvar como .md
+Envio autorizado para revisão do gerente de projeto (Claudinho)
